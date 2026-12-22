@@ -5,7 +5,11 @@ import { createApp } from "../src/app.ts";
 import { errorHandler } from "../src/middleware/errorHandler.ts";
 
 describe("API foundation", (): void => {
-  const app = createApp("http://localhost:5173");
+  const app = createApp("http://localhost:5173", {
+    secret: "test-secret-not-used-for-health",
+    expiresInSeconds: 3600,
+    secureCookies: false
+  });
 
   it("returns a health response", async (): Promise<void> => {
     const response = await request(app).get("/api/health");

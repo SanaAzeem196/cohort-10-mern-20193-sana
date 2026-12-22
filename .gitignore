@@ -8,4 +8,4 @@ coverage/
 *.tsbuildinfo
 master
 00-MASTER-PROMPT.md
-.github/instructions.md
+.github/copilot-instructions.md

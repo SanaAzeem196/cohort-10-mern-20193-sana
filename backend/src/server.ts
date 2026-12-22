@@ -1,10 +1,14 @@
-import "dotenv/config";
+import mongoose from "mongoose";
 import { createApp } from "./app.ts";
+import { readAuthConfig } from "./config/auth.ts";
 import { connectDatabase } from "./config/database.ts";
 import { configureDns } from "./config/dns.ts";
+import { EnvironmentConfigError, loadEnvironment } from "./config/environment.ts";
+import { User } from "./models/User.ts";
 import { logger } from "./utils/logger.ts";
 
 async function startServer(): Promise<void> {
+  loadEnvironment();
   const mongoUri = process.env.MONGODB_URI;
   const clientOrigin = process.env.CLIENT_ORIGIN;
   const port = Number(process.env.PORT ?? "5000");
@@ -15,10 +19,12 @@ async function startServer(): Promise<void> {
     return;
   }
 
+  const authConfig = readAuthConfig(process.env);
   configureDns(process.env.DNS_SERVERS);
   await connectDatabase(mongoUri);
-  logger.info("Connected to MongoDB");
-  const server = createApp(clientOrigin).listen(port, (): void => {
+  await User.init();
+  logger.info({ database: mongoose.connection.name, environment: process.env.NODE_ENV ?? "unset" }, "Connected to MongoDB");
+  const server = createApp(clientOrigin, authConfig).listen(port, (): void => {
     logger.info({ port }, "Server listening");
   });
   server.on("error", (error: NodeJS.ErrnoException): void => {
@@ -28,6 +34,10 @@ async function startServer(): Promise<void> {
 }
 
 startServer().catch((error: unknown): void => {
-  logger.error({ errorName: error instanceof Error ? error.name : "UnknownError" }, "Server startup failed; check configuration and MongoDB connectivity");
+  if (error instanceof EnvironmentConfigError) {
+    logger.error(error.message);
+  } else {
+    logger.error({ errorName: error instanceof Error ? error.name : "UnknownError" }, "Server startup failed; check configuration and MongoDB connectivity");
+  }
   process.exitCode = 1;
 });

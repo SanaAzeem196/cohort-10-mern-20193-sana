@@ -1,0 +1,40 @@
+import axios, { AxiosError } from "axios";
+import type { AxiosAdapter, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from "axios";
+import { fireEvent, render, screen } from "@testing-library/react";
+import App from "../src/App";
+
+const mockAdapter = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>();
+
+jest.mock("axios", () => {
+  const actual: typeof import("axios") = jest.requireActual("axios");
+  return {
+    ...actual,
+    __esModule: true,
+    default: {
+      ...actual.default,
+      create: (config: AxiosRequestConfig): ReturnType<typeof axios.create> =>
+        actual.default.create({ ...config, adapter: (request) => mockAdapter(request) })
+    }
+  };
+});
+
+function response(config: InternalAxiosRequestConfig, data: unknown, status = 200): AxiosResponse {
+  return { config, data, status, statusText: "", headers: {} };
+}
+
+test("an expired session redirects to login when the user signs out", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/");
+  mockAdapter.mockReset();
+  mockAdapter.mockImplementation(async (config) => {
+    if (config.url === "/auth/me") {
+      return response(config, { success: true, data: { id: "123", name: "Example", email: "example@example.com" } });
+    }
+    throw new AxiosError("Unauthorized", "ERR_BAD_REQUEST", config, undefined, response(config, {}, 401));
+  });
+
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/login");
+});

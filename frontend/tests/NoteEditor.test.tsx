@@ -67,3 +67,28 @@ test("loads an existing note and cancels back to the dashboard", async (): Promi
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
 });
+
+test("updates an existing note and returns to the dashboard", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/notes/note-1");
+  render(<App />);
+
+  const title = await screen.findByDisplayValue("Existing note");
+  fireEvent.change(title, { target: { value: "Updated note" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(noteService.updateNote).toHaveBeenCalledWith("note-1", {
+    title: "Updated note",
+    content: "<p>Existing content</p>"
+  });
+});
+
+test("shows an existing-note load error", async (): Promise<void> => {
+  jest.mocked(noteService.getNote).mockRejectedValue(
+    new noteService.NoteServiceError("Could not load the note.")
+  );
+  window.history.replaceState({}, "", "/notes/missing");
+  render(<App />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the note.");
+});

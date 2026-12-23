@@ -66,3 +66,27 @@ test("keeps a note when deletion is canceled", async (): Promise<void> => {
   expect(noteService.deleteNote).not.toHaveBeenCalled();
   confirm.mockRestore();
 });
+
+test("shows a load error without showing notes", async (): Promise<void> => {
+  jest.mocked(noteService.listNotes).mockRejectedValue(
+    new noteService.NoteServiceError("Could not load notes.")
+  );
+  render(<App />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load notes.");
+  expect(screen.queryByRole("button", { name: "Meeting notes" })).not.toBeInTheDocument();
+});
+
+test("shows a delete error and keeps the note", async (): Promise<void> => {
+  jest.mocked(noteService.listNotes).mockResolvedValue([note]);
+  jest.mocked(noteService.deleteNote).mockRejectedValue(
+    new noteService.NoteServiceError("Could not delete the note.")
+  );
+  const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not delete the note.");
+  expect(screen.getByRole("button", { name: "Meeting notes" })).toBeInTheDocument();
+  confirm.mockRestore();
+});

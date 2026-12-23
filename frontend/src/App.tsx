@@ -28,6 +28,8 @@ function AppRoutes(): ReactElement {
       </Route>
       <Route element={<RouteGuard />}>
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/notes/new" element={<section className="card"><h1>Note Editor</h1><p>Editor coming in the next stage.</p></section>} />
+        <Route path="/notes/:id" element={<section className="card"><h1>Note Editor</h1><p>Editor coming in the next stage.</p></section>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

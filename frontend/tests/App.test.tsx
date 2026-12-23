@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import App from "../src/App";
 import * as authService from "../src/services/authService";
+import * as noteService from "../src/services/noteService";
 
 jest.mock("../src/services/authService", () => ({
   AuthServiceError: class AuthServiceError extends Error {},
@@ -10,12 +11,19 @@ jest.mock("../src/services/authService", () => ({
   logout: jest.fn()
 }));
 
+jest.mock("../src/services/noteService", () => ({
+  NoteServiceError: class NoteServiceError extends Error {},
+  listNotes: jest.fn(),
+  deleteNote: jest.fn()
+}));
+
 const user = { id: "123", name: "Example", email: "example@example.com" };
 
 beforeEach((): void => {
   jest.resetAllMocks();
   window.history.replaceState({}, "", "/");
   jest.mocked(authService.getCurrentUser).mockResolvedValue(null);
+  jest.mocked(noteService.listNotes).mockResolvedValue([]);
 });
 
 test("redirects anonymous users and signs them in", async (): Promise<void> => {

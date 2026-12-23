@@ -125,3 +125,52 @@ a {
   background: #f8fafc;
   border-color: #e2e8f0;
 }
+
+.editor-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+  padding: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+}
+
+.editor-toolbar button,
+.editor-toolbar input,
+.editor-toolbar select {
+  width: auto;
+  min-height: 2.5rem;
+  padding: 0.5rem;
+  background: #fff;
+  color: #1e293b;
+  border-color: #94a3b8;
+}
+
+.editor-toolbar label {
+  gap: 0.25rem;
+}
+
+.note-editor {
+  min-height: 14rem;
+  padding: 1rem;
+  border: 1px solid #94a3b8;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.note-editor:focus {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 1px;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 0.75rem;
+}

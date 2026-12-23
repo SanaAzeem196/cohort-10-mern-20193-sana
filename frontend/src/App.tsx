@@ -4,6 +4,7 @@ import { RouteGuard } from "./components/RouteGuard";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AuthPage } from "./pages/AuthPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { NoteEditorPage } from "./pages/NoteEditorPage";
 
 function AppRoutes(): ReactElement {
   const { state, retry } = useAuth();
@@ -28,8 +29,8 @@ function AppRoutes(): ReactElement {
       </Route>
       <Route element={<RouteGuard />}>
         <Route path="/" element={<DashboardPage />} />
-        <Route path="/notes/new" element={<section className="card"><h1>Note Editor</h1><p>Editor coming in the next stage.</p></section>} />
-        <Route path="/notes/:id" element={<section className="card"><h1>Note Editor</h1><p>Editor coming in the next stage.</p></section>} />
+        <Route path="/notes/new" element={<NoteEditorPage />} />
+        <Route path="/notes/:id" element={<NoteEditorPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

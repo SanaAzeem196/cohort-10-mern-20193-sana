@@ -2,14 +2,12 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { AuthServiceError } from "../services/authService";
 import { deleteNote, listNotes, NoteServiceError } from "../services/noteService";
 import type { Note } from "../types/note";
 
 export function DashboardPage(): ReactElement {
-  const { state, logout } = useAuth();
+  const { state } = useAuth();
   const [error, setError] = useState<string>("");
-  const [pending, setPending] = useState<boolean>(false);
   const [notes, setNotes] = useState<Note[]>([]);
   const [loadingNotes, setLoadingNotes] = useState<boolean>(true);
   const [deletingId, setDeletingId] = useState<string>("");
@@ -35,18 +33,6 @@ export function DashboardPage(): ReactElement {
       active = false;
     };
   }, []);
-
-  async function handleLogout(): Promise<void> {
-    setError("");
-    setPending(true);
-    try {
-      await logout();
-    } catch (caught: unknown) {
-      setError(caught instanceof AuthServiceError ? caught.message : "Could not sign out. Please try again.");
-    } finally {
-      setPending(false);
-    }
-  }
 
   if (state.status !== "ready" || !state.user) {
     throw new Error("Dashboard requires an authenticated user");
@@ -74,8 +60,8 @@ export function DashboardPage(): ReactElement {
     <section className="card dashboard">
       <div className="dashboard-header">
         <h1>Welcome, {state.user.name}</h1>
-        <button type="button" className="secondary-button" onClick={(): void => { void handleLogout(); }} disabled={pending}>
-          {pending ? "Signing out..." : "Sign out"}
+        <button type="button" className="secondary-button" onClick={(): void => { navigate("/profile"); }}>
+          Profile
         </button>
       </div>
       <button type="button" onClick={(): void => { navigate("/notes/new"); }}>Create note</button>

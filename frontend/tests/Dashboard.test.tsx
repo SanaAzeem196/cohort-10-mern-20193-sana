@@ -90,3 +90,13 @@ test("shows a delete error and keeps the note", async (): Promise<void> => {
   expect(screen.getByRole("button", { name: "Meeting notes" })).toBeInTheDocument();
   confirm.mockRestore();
 });
+
+test("navigates to the user profile", async (): Promise<void> => {
+  jest.mocked(noteService.listNotes).mockResolvedValue([]);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Profile" }));
+  expect(await screen.findByRole("heading", { name: "User profile" })).toBeInTheDocument();
+  expect(screen.getByText("Example")).toBeInTheDocument();
+  expect(screen.getByText("example@example.com")).toBeInTheDocument();
+});

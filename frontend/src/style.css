@@ -174,3 +174,22 @@ a {
   display: flex;
   gap: 0.75rem;
 }
+
+.profile-page dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1.5rem 0;
+}
+
+.profile-page dt {
+  font-weight: 700;
+}
+
+.profile-page dd {
+  margin: 0 0 0.75rem;
+}
+
+.profile-actions {
+  display: flex;
+  gap: 0.75rem;
+}

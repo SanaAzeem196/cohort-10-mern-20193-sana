@@ -69,6 +69,8 @@ test("restores a session, redirects away from signup, and signs out", async (): 
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/");
+  fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+  expect(await screen.findByRole("heading", { name: "User profile" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   expect(authService.logout).toHaveBeenCalledTimes(1);
@@ -87,13 +89,14 @@ test("shows login errors without changing the authentication state", async (): P
   expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
 });
 
-test("shows logout errors and keeps the user on the dashboard", async (): Promise<void> => {
+test("shows logout errors and keeps the user on the profile", async (): Promise<void> => {
   jest.mocked(authService.getCurrentUser).mockResolvedValue(user);
   jest.mocked(authService.logout).mockRejectedValue(new authService.AuthServiceError("Cannot reach the server."));
   render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Profile" }));
   fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the server.");
-  expect(screen.getByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "User profile" })).toBeInTheDocument();
 });
 
 test("rejects passwords exceeding the backend's UTF-8 byte limit", async (): Promise<void> => {

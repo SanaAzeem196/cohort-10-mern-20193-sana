@@ -8,7 +8,11 @@ export type NoteDocument = HydratedDocument<INote>;
 
 function noteObjectId(value: string, code: "INVALID_NOTE_ID" | "INVALID_OWNER_ID"): mongoose.Types.ObjectId {
   if (!mongoose.isObjectIdOrHexString(value)) {
-    throw new AppError(code === "INVALID_NOTE_ID" ? "Note not found" : "Authentication required", 400, code);
+    throw new AppError(
+      code === "INVALID_NOTE_ID" ? "Note not found" : "Authentication required",
+      code === "INVALID_NOTE_ID" ? 404 : 401,
+      code
+    );
   }
   return new mongoose.Types.ObjectId(value);
 }

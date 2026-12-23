@@ -55,7 +55,7 @@ export async function updateNote(ownerId: string, noteId: string, input: UpdateN
   const note = await Note.findOneAndUpdate(
     { _id: id, user },
     { $set: update },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   );
   if (!note) {
     throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { NoteCard } from "../components/NoteCard";
 import { Skeleton } from "../components/Skeleton";
+import { Toast } from "../components/Toast";
 import { useAuth } from "../context/AuthContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { deleteNote, listNotesPage, NoteServiceError, setNotePinned } from "../services/noteService";
@@ -19,6 +20,15 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
   const { state } = useAuth();
   const { categories, categoriesError, refreshCategories, view, refreshTags } = useWorkspace();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [notice, setNotice] = useState<string>(() => {
+    const state: unknown = location.state;
+    if (state && typeof state === "object" && "notice" in state &&
+        (state.notice === "Note created" || state.notice === "Note saved")) {
+      return state.notice;
+    }
+    return "";
+  });
   const [params, setParams] = useSearchParams();
   const q = dashboard ? "" : params.get("q") ?? "";
   const category = dashboard ? "" : params.get("category") ?? "";
@@ -35,6 +45,12 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState("");
+
+  useEffect((): void => {
+    if (notice && location.state) {
+      void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+    }
+  }, [notice, location.pathname, location.search, location.state, navigate]);
 
   useEffect((): void => { setPage(1); }, [q, category, tag, pinned, sort, dashboard]);
   useEffect((): (() => void) => {
@@ -103,6 +119,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
 
   return (
     <section className="notes-page">
+      {notice && <Toast message={notice} onClose={(): void => setNotice("")} />}
       {dashboard && <h1>Welcome, {state.user.name.trim().split(/\s+/)[0]}</h1>}
       {dashboard && <h2 className="notes-page__subtitle">Recently edited</h2>}
       {!dashboard && <h1 className="visually-hidden">{pinned ? "Pinned Notes" : "My Notes"}</h1>}

@@ -62,6 +62,9 @@ The frontend supports signup, login, session restoration, logout, and notes
 management. `/` redirects to `/notes`; `/dashboard` shows recently edited notes.
 My Notes supports search, category and tag filters, pinning, sorting, pagination,
 and remembered grid/list views. The New Note menu can preselect a category.
+The editor supports rich-text formatting, categories, tags, pinning, character
+counts, and unsaved-change warnings. Category creation takes effect immediately;
+note changes are saved manually.
 Until Trash is implemented, deleting a note permanently removes it.
 
 Run `npm test` and `npm run build` in each package. Backend tests refuse to run

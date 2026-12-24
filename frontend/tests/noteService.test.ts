@@ -1,6 +1,6 @@
-import axios from "axios";
+import axios, { AxiosError } from "axios";
 import type { AxiosAdapter, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from "axios";
-import { listCategories, listNotes, listNotesPage, listTags, setNotePinned } from "../src/services/noteService";
+import { createCategory, listCategories, listNotes, listNotesPage, listTags, setNotePinned } from "../src/services/noteService";
 
 const mockAdapter = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>();
 
@@ -93,4 +93,14 @@ test("sends the pin state to the pin endpoint", async (): Promise<void> => {
   expect(mockAdapter.mock.calls[0]?.[0].url).toBe("/notes/note-1/pin");
   expect(mockAdapter.mock.calls[0]?.[0].method).toBe("patch");
   expect(JSON.parse(String(mockAdapter.mock.calls[0]?.[0].data))).toEqual({ pinned: true });
+});
+
+test("reports a duplicate category without exposing the server error", async (): Promise<void> => {
+  mockAdapter.mockImplementation(async (config) => {
+    const duplicate = { ...response(config, {}), status: 409 };
+    throw new AxiosError("Conflict", "ERR_BAD_REQUEST", config, undefined, duplicate);
+  });
+  await expect(createCategory("Plans")).rejects.toThrow("A category with this name already exists.");
+  expect(mockAdapter.mock.calls[0]?.[0].url).toBe("/categories");
+  expect(JSON.parse(String(mockAdapter.mock.calls[0]?.[0].data))).toEqual({ name: "Plans" });
 });

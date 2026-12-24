@@ -1,5 +1,5 @@
 module.exports = {
-  testEnvironment: "jsdom",
+  testEnvironment: "<rootDir>/tests/environment.cjs",
   setupFilesAfterEnv: ["<rootDir>/tests/setup.ts"],
   transform: { "^.+\\.[jt]sx?$": "babel-jest" },
   moduleNameMapper: {

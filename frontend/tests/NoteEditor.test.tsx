@@ -1,66 +1,52 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "../src/App";
 import * as authService from "../src/services/authService";
 import * as noteService from "../src/services/noteService";
 
 jest.mock("../src/services/authService", () => ({
   AuthServiceError: class AuthServiceError extends Error {},
-  getCurrentUser: jest.fn(),
-  login: jest.fn(),
-  register: jest.fn(),
-  logout: jest.fn()
+  getCurrentUser: jest.fn(), login: jest.fn(), register: jest.fn(), logout: jest.fn()
 }));
-
 jest.mock("../src/services/noteService", () => ({
   NoteServiceError: class NoteServiceError extends Error {},
-  listNotes: jest.fn(),
-  listNotesPage: jest.fn(),
-  listCategories: jest.fn(),
-  listTags: jest.fn(),
-  getNote: jest.fn(),
-  createNote: jest.fn(),
-  updateNote: jest.fn(),
-  deleteNote: jest.fn()
+  listNotes: jest.fn(), listNotesPage: jest.fn(), listCategories: jest.fn(), listTags: jest.fn(),
+  getNote: jest.fn(), createNote: jest.fn(), updateNote: jest.fn(), deleteNote: jest.fn(),
+  createCategory: jest.fn()
 }));
 
 const user = { id: "123", name: "Example", email: "example@example.com" };
+const category = { _id: "category-1", name: "Projects", color: "#2C533E" };
 const note = {
-  _id: "note-1",
-  title: "Existing note",
-  content: "<p>Existing content</p>",
-  user: "123",
-  createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-01-01T00:00:00.000Z"
+  _id: "note-1", title: "Existing note", content: "<p>Existing content</p>", user: "123",
+  category: "category-1", tags: ["planning"], pinned: true,
+  createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z"
 };
 
 beforeEach((): void => {
   jest.resetAllMocks();
   window.history.replaceState({}, "", "/");
   jest.mocked(authService.getCurrentUser).mockResolvedValue(user);
-  jest.mocked(noteService.listNotes).mockResolvedValue([]);
   jest.mocked(noteService.listNotesPage).mockResolvedValue({ notes: [], total: 0 });
-  jest.mocked(noteService.listCategories).mockResolvedValue([]);
+  jest.mocked(noteService.listCategories).mockResolvedValue([category]);
   jest.mocked(noteService.listTags).mockResolvedValue([]);
   jest.mocked(noteService.createNote).mockResolvedValue(note);
   jest.mocked(noteService.updateNote).mockResolvedValue(note);
   jest.mocked(noteService.getNote).mockResolvedValue(note);
 });
 
-test("creates a note and validates its title", async (): Promise<void> => {
+test("creates a note, validates its title, and announces success", async (): Promise<void> => {
   window.history.replaceState({}, "", "/notes/new");
   render(<App />);
-
-  expect(await screen.findByRole("heading", { name: "Create note" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("heading", { name: "New note" })).toBeInTheDocument();
+  const create = await screen.findByRole("button", { name: "Create Note" });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
   expect(screen.getByRole("alert")).toHaveTextContent("Enter a title.");
-  expect(noteService.createNote).not.toHaveBeenCalled();
-
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New note" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
+  fireEvent.click(create);
+  expect(await screen.findByText("Note created")).toBeInTheDocument();
   expect(noteService.createNote).toHaveBeenCalledWith({
-    title: "New note",
-    content: "<p></p>"
+    title: "New note", content: "<p></p>", category: null, tags: [], pinned: false
   });
 });
 
@@ -68,44 +54,133 @@ test("saves the category selected when opening a new note", async (): Promise<vo
   window.history.replaceState({}, "", "/notes/new?category=category-1");
   render(<App />);
   fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Categorized note" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await screen.findByRole("heading", { name: "My Notes" });
-  expect(noteService.createNote).toHaveBeenCalledWith({
-    title: "Categorized note", content: "<p></p>", category: "category-1"
-  });
+  await screen.findByLabelText("Category: Projects");
+  fireEvent.click(screen.getByRole("button", { name: "Create Note" }));
+  await screen.findByText("Note created");
+  expect(noteService.createNote).toHaveBeenCalledWith(expect.objectContaining({ category: "category-1" }));
 });
 
-test("loads an existing note and cancels back to the dashboard", async (): Promise<void> => {
+test("loads an existing note and cancels without losing it", async (): Promise<void> => {
   window.history.replaceState({}, "", "/notes/note-1");
   render(<App />);
-
   expect(await screen.findByDisplayValue("Existing note")).toBeInTheDocument();
   expect(noteService.getNote).toHaveBeenCalledWith("note-1");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
 });
 
-test("updates an existing note and returns to the dashboard", async (): Promise<void> => {
+test("updates an existing note with its metadata", async (): Promise<void> => {
   window.history.replaceState({}, "", "/notes/note-1");
   render(<App />);
-
   const title = await screen.findByDisplayValue("Existing note");
+  await screen.findByLabelText("Category: Projects");
   fireEvent.change(title, { target: { value: "Updated note" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  expect(await screen.findByText("Note saved")).toBeInTheDocument();
   expect(noteService.updateNote).toHaveBeenCalledWith("note-1", {
-    title: "Updated note",
-    content: "<p>Existing content</p>"
+    title: "Updated note", content: "<p>Existing content</p>", category: "category-1", tags: ["planning"], pinned: true
   });
 });
 
-test("shows an existing-note load error", async (): Promise<void> => {
-  jest.mocked(noteService.getNote).mockRejectedValue(
-    new noteService.NoteServiceError("Could not load the note.")
-  );
+test("shows an existing-note load error without permitting a save", async (): Promise<void> => {
+  jest.mocked(noteService.getNote).mockRejectedValue(new noteService.NoteServiceError("Could not load the note."));
   window.history.replaceState({}, "", "/notes/missing");
   render(<App />);
-
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the note.");
+  expect(screen.queryByRole("button", { name: "Save Changes" })).not.toBeInTheDocument();
 });
+
+test("creates a category, adds and removes tags, and toggles pin", async (): Promise<void> => {
+  const created = { _id: "category-2", name: "Research", color: "#2C533E" };
+  jest.mocked(noteService.createCategory).mockResolvedValue(created);
+  window.history.replaceState({}, "", "/notes/new");
+  render(<App />);
+  fireEvent.click(await screen.findByLabelText("Category: None"));
+  fireEvent.click(await screen.findByRole("button", { name: "Add New Category..." }));
+  const dialog = screen.getByRole("dialog", { name: "Add New Category" });
+  fireEvent.change(within(dialog).getByLabelText("Category name"), { target: { value: "Research" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add Category" }));
+  await screen.findByLabelText("Category: Research");
+  const tags = screen.getByLabelText("Tags");
+  fireEvent.change(tags, { target: { value: "Alpha" } });
+  fireEvent.keyDown(tags, { key: "Enter" });
+  expect(screen.getByText("#alpha")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove tag alpha" }));
+  fireEvent.change(tags, { target: { value: "Beta" } });
+  fireEvent.keyDown(tags, { key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "Pin note" }));
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New note" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Note" }));
+  await screen.findByText("Note created");
+  expect(noteService.createNote).toHaveBeenCalledWith(expect.objectContaining({
+    category: "category-2", tags: ["beta"], pinned: true
+  }));
+});
+
+test("selects an existing category and reports category creation errors", async (): Promise<void> => {
+  jest.mocked(noteService.createCategory).mockRejectedValue(new noteService.NoteServiceError("A category with this name already exists."));
+  window.history.replaceState({}, "", "/notes/new");
+  render(<App />);
+  fireEvent.click(await screen.findByLabelText("Category: None"));
+  fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
+  expect(screen.getByLabelText("Category: Projects")).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("Category: Projects"));
+  fireEvent.click(screen.getByRole("button", { name: "Add New Category..." }));
+  const dialog = screen.getByRole("dialog", { name: "Add New Category" });
+  fireEvent.change(within(dialog).getByLabelText("Category name"), { target: { value: "Projects" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add Category" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("already exists");
+});
+
+test("formatting controls update the editor's active formatting", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/notes/new");
+  render(<App />);
+  const bold = await screen.findByRole("button", { name: "Bold" });
+  fireEvent.click(bold);
+  await waitFor(() => expect(bold).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.click(bold);
+  await waitFor(() => expect(bold).toHaveAttribute("aria-pressed", "false"));
+  fireEvent.change(screen.getByLabelText("Font family"), { target: { value: "Georgia" } });
+  await waitFor(() => expect(screen.getByLabelText("Font family")).toHaveValue("Georgia"));
+});
+
+test("blocks navigation for edits and allows the user to keep or discard them", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/notes/new");
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  let dialog = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+  expect(screen.getByLabelText("Title")).toHaveValue("Draft");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  dialog = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Discard changes" }));
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
+});
+
+test("guards browser back and page unload while the note is dirty", async (): Promise<void> => {
+  window.history.replaceState({ idx: 0 }, "", "/notes");
+  render(<App />);
+  await screen.findByRole("heading", { name: "My Notes" });
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "New Note" }));
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft" } });
+  const unload = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  window.history.back();
+  const dialog = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+  expect(screen.getByLabelText("Title")).toHaveValue("Draft");
+  expect(window.location.pathname).toBe("/notes/new");
+});
+
+test("rejects content above the visible-character limit", async (): Promise<void> => {
+  jest.mocked(noteService.getNote).mockResolvedValue({ ...note, content: `<p>${"a".repeat(50001)}</p>` });
+  window.history.replaceState({}, "", "/notes/note-1");
+  render(<App />);
+  expect(await screen.findByText("Characters: 50,001 / 50,000", {}, { timeout: 30000 })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save Changes" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Note text must not exceed 50,000 characters.");
+  expect(noteService.updateNote).not.toHaveBeenCalled();
+}, 30000);

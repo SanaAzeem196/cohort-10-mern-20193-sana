@@ -1,5 +1,6 @@
+import { useState } from "react";
 import type { ReactElement } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useParams } from "react-router-dom";
 import { RouteGuard } from "./components/RouteGuard";
 import { AuthLayout } from "./components/layouts/AuthLayout";
 import { AppShell } from "./components/layouts/AppShell";
@@ -63,12 +64,15 @@ function LegacyNoteRedirect(): ReactElement {
   return <Navigate to={`/notes/edit/${encodeURIComponent(id ?? "")}`} replace />;
 }
 
-export default function App(): ReactElement {
+export function createAppRouter(): ReturnType<typeof createBrowserRouter> {
+  return createBrowserRouter([
+    { path: "*", element: <AuthProvider><AppRoutes /></AuthProvider> }
+  ]);
+}
+
+export default function App({ router: suppliedRouter }: { router?: ReturnType<typeof createBrowserRouter> }): ReactElement {
+  const [router] = useState(() => suppliedRouter ?? createAppRouter());
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </BrowserRouter>
+    <RouterProvider router={router} />
   );
 }

@@ -42,6 +42,13 @@ export interface NotesPage {
   notes: Note[];
   total: number;
 }
+export interface NoteInput {
+  title: string;
+  content: string;
+  category?: string | null;
+  tags?: string[];
+  pinned?: boolean;
+}
 
 export class NoteServiceError extends Error {
   public constructor(message: string) {
@@ -138,6 +145,22 @@ export async function listCategories(): Promise<Category[]> {
   }
 }
 
+export async function createCategory(name: string): Promise<Category> {
+  try {
+    const response = await api.post<unknown>("/categories", { name });
+    const result = z.object({ success: z.literal(true), data: categorySchema }).safeParse(response.data);
+    if (!result.success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return result.data.data;
+  } catch (error: unknown) {
+    if (axios.isAxiosError(error) && error.response?.status === 409) {
+      throw new NoteServiceError("A category with this name already exists.");
+    }
+    throw toNoteError(error);
+  }
+}
+
 export async function listTags(): Promise<TagCount[]> {
   try {
     const response = await api.get<unknown>("/tags");
@@ -177,7 +200,7 @@ export async function getNote(noteId: string): Promise<Note> {
   }
 }
 
-export async function createNote(input: { title: string; content: string; category?: string }): Promise<Note> {
+export async function createNote(input: NoteInput): Promise<Note> {
   try {
     const response = await api.post<unknown>("/notes", input);
     const result = noteResponseSchema.safeParse(response.data);
@@ -190,7 +213,7 @@ export async function createNote(input: { title: string; content: string; catego
   }
 }
 
-export async function updateNote(noteId: string, input: { title?: string; content?: string }): Promise<Note> {
+export async function updateNote(noteId: string, input: Partial<NoteInput>): Promise<Note> {
   try {
     const response = await api.put<unknown>(`/notes/${encodeURIComponent(noteId)}`, input);
     const result = noteResponseSchema.safeParse(response.data);

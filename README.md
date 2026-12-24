@@ -158,3 +158,11 @@ JPEG, PNG, and WebP data URLs are limited to 150 KiB decoded and checked for
 matching file signatures. `DELETE /api/users/me/avatar` removes the image.
 Profile and avatar updates return the updated public profile; password updates
 return a message. All these endpoints require authentication.
+
+On the profile page, changes to personal details and settings are saved
+separately. Photos are cropped and resized to 256 × 256 pixels in the browser;
+the original selection must be JPEG, PNG, or WebP and at most 10 MiB.
+Autosave applies only to existing notes, after two seconds without changes;
+new notes require their first manual save. Failed autosaves leave changes
+unsaved so they can be retried manually. New notes use the saved default
+category unless a category was selected when opening the editor.

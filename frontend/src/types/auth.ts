@@ -20,7 +20,12 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export const authUserSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  email: z.string().email()
+  email: z.string().email(),
+  phone: z.string(),
+  location: z.string(),
+  avatar: z.string().regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/).nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+  settings: z.object({ autosave: z.boolean(), defaultCategory: z.string().min(1).nullable() })
 });
 
 export type AuthUser = z.infer<typeof authUserSchema>;

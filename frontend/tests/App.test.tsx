@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import App from "../src/App";
 import * as authService from "../src/services/authService";
 import * as noteService from "../src/services/noteService";
+import * as profileService from "../src/services/profileService";
 
 jest.mock("../src/services/authService", () => ({
   AuthServiceError: class AuthServiceError extends Error {},
@@ -19,8 +20,13 @@ jest.mock("../src/services/noteService", () => ({
   listTags: jest.fn(),
   deleteNote: jest.fn()
 }));
+jest.mock("../src/services/profileService", () => ({
+  ProfileServiceError: class ProfileServiceError extends Error {},
+  getProfileStats: jest.fn(), updateProfile: jest.fn(), saveAvatar: jest.fn(), removeAvatar: jest.fn(), changePassword: jest.fn()
+}));
 
-const user = { id: "123", name: "Example", email: "example@example.com" };
+const user = { id: "123", name: "Example", email: "example@example.com", phone: "", location: "", avatar: null,
+  createdAt: "2026-01-01T00:00:00.000Z", settings: { autosave: false, defaultCategory: null } };
 
 beforeEach((): void => {
   jest.resetAllMocks();
@@ -30,6 +36,7 @@ beforeEach((): void => {
   jest.mocked(noteService.listNotesPage).mockResolvedValue({ notes: [], total: 0 });
   jest.mocked(noteService.listCategories).mockResolvedValue([]);
   jest.mocked(noteService.listTags).mockResolvedValue([]);
+  jest.mocked(profileService.getProfileStats).mockResolvedValue({ totalNotes: 0, pinnedNotes: 0, categories: 0, tags: 0, trashNotes: 0 });
 });
 
 test("redirects anonymous users and signs them in", async (): Promise<void> => {
@@ -190,8 +197,8 @@ test("restores a session, redirects away from signup, and signs out", async (): 
   expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/notes");
   fireEvent.click(screen.getByRole("link", { name: "Profile" }));
-  expect(await screen.findByRole("heading", { name: "User profile" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(await screen.findByRole("heading", { name: "My Profile" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Log Out" }));
   expect(await screen.findByRole("heading", { name: "Your notes missed you" })).toBeInTheDocument();
   expect(authService.logout).toHaveBeenCalledTimes(1);
 });
@@ -214,9 +221,9 @@ test("shows logout errors and keeps the user on the profile", async (): Promise<
   jest.mocked(authService.logout).mockRejectedValue(new authService.AuthServiceError("Cannot reach the server."));
   render(<App />);
   fireEvent.click(await screen.findByRole("link", { name: "Profile" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Log Out" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the server.");
-  expect(screen.getByRole("heading", { name: "User profile" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "My Profile" })).toBeInTheDocument();
 });
 
 test("rejects passwords exceeding the backend's UTF-8 byte limit", async (): Promise<void> => {

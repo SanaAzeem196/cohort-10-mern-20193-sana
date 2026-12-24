@@ -21,7 +21,8 @@ jest.mock("../src/services/noteService", () => ({
   deleteNote: jest.fn()
 }));
 
-const user = { id: "123", name: "Example", email: "example@example.com" };
+const user = { id: "123", name: "Example", email: "example@example.com", phone: "", location: "", avatar: null,
+  createdAt: "2026-01-01T00:00:00.000Z", settings: { autosave: false, defaultCategory: null } };
 const note = {
   _id: "note-1", title: "Existing note", content: "<p>Existing content</p>", user: "123",
   createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z"

@@ -14,6 +14,7 @@ interface AuthContextValue {
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
+  updateUser: (user: AuthUser, section: "profile" | "settings" | "avatar") => void;
 }
 
 interface AuthProviderProps {
@@ -70,8 +71,18 @@ export function AuthProvider({ children }: AuthProviderProps): ReactElement {
     setState({ status: "ready", user: null });
   }
 
+  function updateUser(user: AuthUser, section: "profile" | "settings" | "avatar"): void {
+    setState((current) => {
+      if (current.status !== "ready" || current.user?.id !== user.id) return current;
+      const patch = section === "profile"
+        ? { name: user.name, phone: user.phone, location: user.location }
+        : section === "settings" ? { settings: user.settings } : { avatar: user.avatar };
+      return { status: "ready", user: { ...current.user, ...patch } };
+    });
+  }
+
   return (
-    <AuthContext.Provider value={{ state, retry, login, register, logout }}>
+    <AuthContext.Provider value={{ state, retry, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

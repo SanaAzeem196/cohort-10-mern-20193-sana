@@ -15,7 +15,8 @@ jest.mock("../src/services/noteService", () => ({
   createCategory: jest.fn()
 }));
 
-const user = { id: "123", name: "Example", email: "example@example.com" };
+const user = { id: "123", name: "Example", email: "example@example.com", phone: "", location: "", avatar: null,
+  createdAt: "2026-01-01T00:00:00.000Z", settings: { autosave: false, defaultCategory: null } };
 const category = { _id: "category-1", name: "Projects", color: "#2C533E" };
 const note = {
   _id: "note-1", title: "Existing note", content: "<p>Existing content</p>", user: "123",
@@ -59,6 +60,131 @@ test("saves the category selected when opening a new note", async (): Promise<vo
   fireEvent.click(screen.getByRole("button", { name: "Create Note" }));
   await screen.findByText("Note created");
   expect(noteService.createNote).toHaveBeenCalledWith(expect.objectContaining({ category: "category-1" }));
+});
+
+test("uses the default category unless an explicit new-note category is provided", async (): Promise<void> => {
+  jest.mocked(authService.getCurrentUser).mockResolvedValue({
+    ...user, settings: { autosave: false, defaultCategory: category._id }
+  });
+  window.history.replaceState({}, "", "/notes/new");
+  const first = render(<App />);
+  expect(await screen.findByLabelText("Category: Projects")).toBeInTheDocument();
+  first.unmount();
+  window.history.replaceState({}, "", "/notes/new?category=another");
+  render(<App />);
+  expect(await screen.findByLabelText("Category: Unavailable")).toBeInTheDocument();
+});
+
+test("autosaves an existing note but never creates a new note automatically", async (): Promise<void> => {
+  jest.mocked(authService.getCurrentUser).mockResolvedValue({
+    ...user, settings: { autosave: true, defaultCategory: null }
+  });
+  window.history.replaceState({}, "", "/notes/edit/note-1");
+  const first = render(<App />);
+  const title = await screen.findByDisplayValue("Existing note");
+  await screen.findByLabelText("Category: Projects");
+  jest.useFakeTimers();
+  fireEvent.change(title, { target: { value: "Autosaved note" } });
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(2000); });
+  expect(noteService.updateNote).toHaveBeenCalledWith("note-1", expect.objectContaining({ title: "Autosaved note" }));
+  first.unmount();
+  jest.useRealTimers();
+  window.history.replaceState({}, "", "/notes/new");
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "New draft" } });
+  jest.useFakeTimers();
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(4000); });
+  expect(noteService.createNote).not.toHaveBeenCalled();
+  jest.useRealTimers();
+});
+
+test("keeps failed autosave edits unsaved without retrying indefinitely", async (): Promise<void> => {
+  jest.mocked(authService.getCurrentUser).mockResolvedValue({
+    ...user, settings: { autosave: true, defaultCategory: null }
+  });
+  jest.mocked(noteService.updateNote).mockRejectedValue(new noteService.NoteServiceError("Cannot reach the server."));
+  window.history.replaceState({}, "", "/notes/edit/note-1");
+  render(<App />);
+  const title = await screen.findByDisplayValue("Existing note");
+  await screen.findByLabelText("Category: Projects");
+  jest.useFakeTimers();
+  fireEvent.change(title, { target: { value: "Unsaved note" } });
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByRole("alert")).toHaveTextContent("Autosave failed");
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(6000); });
+  expect(noteService.updateNote).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("dialog", { name: "Discard unsaved changes?" })).toBeInTheDocument();
+  jest.useRealTimers();
+});
+
+test("does not autosave an existing note when autosave is disabled", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/notes/edit/note-1");
+  render(<App />);
+  const title = await screen.findByDisplayValue("Existing note");
+  await screen.findByLabelText("Category: Projects");
+  jest.useFakeTimers();
+  fireEvent.change(title, { target: { value: "Manual draft" } });
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(5000); });
+  expect(noteService.updateNote).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("dialog", { name: "Discard unsaved changes?" })).toBeInTheDocument();
+  jest.useRealTimers();
+});
+
+test("waits for a valid title and an entered tag before autosaving", async (): Promise<void> => {
+  jest.mocked(authService.getCurrentUser).mockResolvedValue({
+    ...user, settings: { autosave: true, defaultCategory: null }
+  });
+  window.history.replaceState({}, "", "/notes/edit/note-1");
+  render(<App />);
+  const title = await screen.findByDisplayValue("Existing note");
+  await screen.findByLabelText("Category: Projects");
+  jest.useFakeTimers();
+  fireEvent.change(title, { target: { value: " " } });
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(3000); });
+  expect(noteService.updateNote).not.toHaveBeenCalled();
+  fireEvent.change(title, { target: { value: "Valid title" } });
+  const tag = screen.getByLabelText("Tags");
+  fireEvent.change(tag, { target: { value: "newtag" } });
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(3000); });
+  expect(noteService.updateNote).not.toHaveBeenCalled();
+  fireEvent.keyDown(tag, { key: "Enter" });
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(1999); });
+  expect(noteService.updateNote).not.toHaveBeenCalled();
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(1); });
+  expect(noteService.updateNote).toHaveBeenCalledWith("note-1", expect.objectContaining({
+    title: "Valid title", tags: ["planning", "newtag"]
+  }));
+  jest.useRealTimers();
+});
+
+test("prevents duplicate saves and discarding while an autosave is pending", async (): Promise<void> => {
+  jest.mocked(authService.getCurrentUser).mockResolvedValue({
+    ...user, settings: { autosave: true, defaultCategory: null }
+  });
+  let resolveSave: (value: Note) => void = (): void => { throw new Error("Autosave was not started."); };
+  const pending = new Promise<Note>((resolve) => { resolveSave = resolve; });
+  jest.mocked(noteService.updateNote).mockReturnValue(pending);
+  window.history.replaceState({}, "", "/notes/edit/note-1");
+  render(<App />);
+  const title = await screen.findByDisplayValue("Existing note");
+  await screen.findByLabelText("Category: Projects");
+  jest.useFakeTimers();
+  fireEvent.change(title, { target: { value: "Saving draft" } });
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+  expect(title).toBeDisabled();
+  await act(async (): Promise<void> => { await jest.advanceTimersByTimeAsync(5000); });
+  expect(noteService.updateNote).toHaveBeenCalledTimes(1);
+  const unload = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  await act(async (): Promise<void> => { resolveSave({ ...note, title: "Saving draft" }); await pending; });
+  expect(screen.getByRole("button", { name: "Save Changes" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.queryByRole("dialog", { name: "Discard unsaved changes?" })).not.toBeInTheDocument();
+  jest.useRealTimers();
 });
 
 test("loads an existing note and cancels without losing it", async (): Promise<void> => {

@@ -5,6 +5,7 @@ import { Card } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { NoteCard } from "../components/NoteCard";
+import { NoteStats } from "../components/NoteStats";
 import { Skeleton } from "../components/Skeleton";
 import { Toast } from "../components/Toast";
 import { useAuth } from "../context/AuthContext";
@@ -125,6 +126,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
     <section className="notes-page">
       {notice && <Toast message={notice} onClose={(): void => setNotice("")} />}
       {dashboard && <h1>Welcome, {state.user.name.trim().split(/\s+/)[0]}</h1>}
+      {dashboard && <NoteStats compact revision={revision} />}
       {dashboard && <h2 className="notes-page__subtitle">Recently edited</h2>}
       {!dashboard && <h1 className="visually-hidden">{pinned ? "Pinned Notes" : "My Notes"}</h1>}
       <Card className="notes-panel">

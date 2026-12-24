@@ -151,7 +151,7 @@ export function Sidebar({ user, onLogout }: SidebarProps): ReactElement {
 
         <LeafSprig className="sidebar__leaf" />
         <div className="sidebar__user">
-          <Avatar name={user.name} size="small" />
+          <Avatar name={user.name} src={user.avatar} size="small" />
           <span>
             <strong>{user.name}</strong>
             <small>{user.email}</small>

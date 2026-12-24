@@ -10,6 +10,7 @@ import { useBlocker, useLocation, useNavigate, useParams } from "react-router-do
 import { Card } from "../components/Card";
 import { EditorToolbar } from "../components/EditorToolbar";
 import { Modal } from "../components/Modal";
+import { useAuth } from "../context/AuthContext";
 import { createCategory, createNote, getNote, listCategories, NoteServiceError, updateNote } from "../services/noteService";
 import type { Category } from "../services/noteService";
 import { countNoteCharacters, countNoteWords, extractNoteText, validateNoteContent } from "../utils/noteText";
@@ -39,13 +40,19 @@ export function NoteEditorPage(): ReactElement {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const { state: auth } = useAuth();
+  const defaultCategory = auth.status === "ready" ? auth.user?.settings.defaultCategory ?? null : null;
+  const autosaveEnabled = auth.status === "ready" && auth.user?.settings.autosave === true;
+  const search = new URLSearchParams(location.search);
   const initialValues: EditorValues = {
-    title: "", content: "<p></p>", category: id ? null : new URLSearchParams(location.search).get("category"),
+    title: "", content: "<p></p>", category: id ? null : search.has("category") ? search.get("category") : defaultCategory,
     tags: [], pinned: false
   };
   const [values, setValues] = useState<EditorValues>(initialValues);
   const baseline = useRef<EditorValues>(initialValues);
   const allowNavigation = useRef(false);
+  const saveInFlight = useRef(false);
+  const mounted = useRef(true);
   const categoryMenu = useRef<HTMLDetailsElement>(null);
   const [tagInput, setTagInput] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
@@ -60,6 +67,7 @@ export function NoteEditorPage(): ReactElement {
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
+  const [failedAutosave, setFailedAutosave] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const dirty = JSON.stringify(values) !== JSON.stringify(baseline.current) || tagInput.trim().length > 0;
@@ -134,6 +142,10 @@ export function NoteEditorPage(): ReactElement {
   }, []);
 
   useEffect((): void => { editor?.setEditable(!saving); }, [editor, saving]);
+  useEffect((): (() => void) => {
+    mounted.current = true;
+    return (): void => { mounted.current = false; };
+  }, []);
 
   function addTag(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key !== "Enter") { return; }
@@ -179,8 +191,44 @@ export function NoteEditorPage(): ReactElement {
     return { content: sanitized, characters: countNoteCharacters(text), words: countNoteWords(text) };
   }, [values.content]);
 
+  useEffect((): (() => void) | undefined => {
+    const snapshotKey = JSON.stringify(values);
+    if (!id || !autosaveEnabled || !editor || loading || loadError || saving || creatingCategory ||
+        blocker.state === "blocked" || !dirty || tagInput.trim() || !values.title.trim() ||
+        categoriesLoading || categoriesError || failedAutosave === snapshotKey ||
+        (values.category && !categories.some((item) => item._id === values.category)) ||
+        validateNoteContent(content, characters)) return;
+    const snapshot = values;
+    const timer = window.setTimeout((): void => {
+      if (saveInFlight.current) return;
+      saveInFlight.current = true;
+      setSaving(true);
+      setError("");
+      updateNote(id, { ...snapshot, title: snapshot.title.trim(), content }).then(
+        (saved): void => {
+          if (mounted.current) {
+            baseline.current = snapshot;
+            setSavedAt(saved.updatedAt);
+            setFailedAutosave("");
+          }
+        },
+        (caught: unknown): void => {
+          if (mounted.current) {
+            setFailedAutosave(snapshotKey);
+            setError(caught instanceof NoteServiceError ? `Autosave failed: ${caught.message}` : "Autosave failed. Please save manually.");
+          }
+        }
+      ).finally((): void => {
+        saveInFlight.current = false;
+        if (mounted.current) setSaving(false);
+      });
+    }, 2000);
+    return (): void => window.clearTimeout(timer);
+  }, [id, autosaveEnabled, editor, loading, loadError, saving, creatingCategory, blocker.state, dirty,
+    tagInput, values, categoriesLoading, categoriesError, categories, failedAutosave, content, characters]);
+
   async function handleSave(): Promise<void> {
-    if (!editor || saving || loading || loadError) { return; }
+    if (!editor || saveInFlight.current || saving || loading || loadError) { return; }
     const title = values.title.trim();
     if (!title) { setError("Enter a title."); return; }
     if (tagInput.trim()) { setError("Press Enter to add the tag before saving."); return; }
@@ -192,6 +240,7 @@ export function NoteEditorPage(): ReactElement {
     const contentError = validateNoteContent(content, characters);
     if (contentError) { setError(contentError); return; }
     setError("");
+    saveInFlight.current = true;
     setSaving(true);
     try {
       const input = { ...values, title, content };
@@ -203,6 +252,7 @@ export function NoteEditorPage(): ReactElement {
     } catch (caught: unknown) {
       setError(caught instanceof NoteServiceError ? caught.message : "Could not save the note.");
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   }

@@ -17,7 +17,8 @@ jest.mock("axios", () => {
   };
 });
 
-const user = { id: "123", name: "Example", email: "example@example.com" };
+const user = { id: "123", name: "Example", email: "example@example.com", phone: "", location: "", avatar: null,
+  createdAt: "2026-01-01T00:00:00.000Z", settings: { autosave: false, defaultCategory: null } };
 const credentials = { email: "example@example.com", password: "example password" };
 
 function response(config: InternalAxiosRequestConfig, data: unknown, status = 200): AxiosResponse {

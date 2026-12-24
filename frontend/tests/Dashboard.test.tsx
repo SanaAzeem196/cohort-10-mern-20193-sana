@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import App from "../src/App";
 import * as authService from "../src/services/authService";
 import * as noteService from "../src/services/noteService";
+import * as profileService from "../src/services/profileService";
 
 jest.mock("../src/services/authService", () => ({
   AuthServiceError: class AuthServiceError extends Error {},
@@ -12,8 +13,13 @@ jest.mock("../src/services/noteService", () => ({
   listNotesPage: jest.fn(), listCategories: jest.fn(), listTags: jest.fn(),
   deleteNote: jest.fn(), setNotePinned: jest.fn(), createNote: jest.fn()
 }));
+jest.mock("../src/services/profileService", () => ({
+  ProfileServiceError: class ProfileServiceError extends Error {},
+  getProfileStats: jest.fn(), updateProfile: jest.fn(), saveAvatar: jest.fn(), removeAvatar: jest.fn(), changePassword: jest.fn()
+}));
 
-const user = { id: "123", name: "Example Person", email: "example@example.com" };
+const user = { id: "123", name: "Example Person", email: "example@example.com", phone: "", location: "", avatar: null,
+  createdAt: "2026-01-01T00:00:00.000Z", settings: { autosave: false, defaultCategory: null } };
 const category = { _id: "category-1", name: "Projects", color: "#2C533E" };
 const note = {
   _id: "note-1", title: "Meeting notes", content: "<p>Agenda</p><script>bad()</script>",
@@ -32,6 +38,7 @@ beforeEach((): void => {
   jest.mocked(noteService.listNotesPage).mockResolvedValue({ notes: [note], total: 1 });
   jest.mocked(noteService.deleteNote).mockResolvedValue();
   jest.mocked(noteService.setNotePinned).mockResolvedValue({ ...note, pinned: true });
+  jest.mocked(profileService.getProfileStats).mockResolvedValue({ totalNotes: 1, pinnedNotes: 0, categories: 1, tags: 1, trashNotes: 0 });
 });
 
 test("shows backend notes safely and opens the create route", async (): Promise<void> => {
@@ -85,9 +92,21 @@ test("shows a delete error and keeps the note", async (): Promise<void> => {
 test("navigates to the user profile", async (): Promise<void> => {
   render(<App />);
   fireEvent.click(await screen.findByRole("link", { name: "Profile" }));
-  const profileCard = (await screen.findByRole("heading", { name: "User profile" })).closest("section");
+  const profileCard = (await screen.findByRole("heading", { name: "My Profile" })).closest("section");
   expect(profileCard).not.toBeNull();
   expect(within(profileCard as HTMLElement).getByText("Example Person")).toBeInTheDocument();
+});
+
+test("refreshes dashboard statistics after pinning a note", async (): Promise<void> => {
+  jest.mocked(profileService.getProfileStats)
+    .mockResolvedValueOnce({ totalNotes: 1, pinnedNotes: 0, categories: 1, tags: 1, trashNotes: 0 })
+    .mockResolvedValue({ totalNotes: 1, pinnedNotes: 1, categories: 1, tags: 1, trashNotes: 0 });
+  window.history.replaceState({}, "", "/dashboard");
+  render(<App />);
+  const stats = await screen.findByRole("region", { name: "Note statistics" });
+  expect(await within(stats).findByText("Pinned")).toHaveTextContent("0 Pinned");
+  fireEvent.click(await screen.findByRole("button", { name: "Pin Meeting notes" }));
+  await waitFor(() => expect(within(stats).getByText("Pinned")).toHaveTextContent("1 Pinned"));
 });
 
 test("filters, sorts, pins, and persists the view preference", async (): Promise<void> => {
@@ -214,7 +233,7 @@ test("searches from the profile and restores the saved list view", async (): Pro
   window.history.replaceState({}, "", "/profile");
   window.localStorage.setItem("notes-view", "list");
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "User profile" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Profile" })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true"));
   fireEvent.change(screen.getByLabelText("Search notes"), { target: { value: "agenda" } });
   await waitFor(() => expect(window.location.pathname).toBe("/notes"));

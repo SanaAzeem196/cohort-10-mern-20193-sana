@@ -94,3 +94,11 @@ test("static trash route is not treated as a note ID", async (): Promise<void> =
   expect(window.location.pathname).toBe("/notes/trash");
   expect(noteService.getNote).not.toHaveBeenCalled();
 });
+
+test("requires authentication before loading Trash", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/notes/trash");
+  jest.mocked(authService.getCurrentUser).mockResolvedValue(null);
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Your notes missed you" })).toBeInTheDocument();
+  expect(noteService.listTrash).not.toHaveBeenCalled();
+});

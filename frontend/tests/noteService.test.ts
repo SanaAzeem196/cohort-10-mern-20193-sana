@@ -116,6 +116,7 @@ test("validates Trash response dates and days remaining", async (): Promise<void
   mockAdapter.mockImplementation(async (config) => response(config, { success: true, data: [trashed] }));
   await expect(listTrash()).resolves.toMatchObject([{ daysRemaining: 7 }]);
   expect(mockAdapter.mock.calls[0]?.[0].url).toBe("/notes/trash");
+  expect(mockAdapter.mock.calls[0]?.[0].withCredentials).toBe(true);
   mockAdapter.mockImplementation(async (config) => response(config, {
     success: true, data: [{ ...trashed, deletedAt: "invalid" }]
   }));
@@ -153,4 +154,31 @@ test("reports missing trashed notes without treating a missing bulk endpoint as 
   });
   await expect(restoreNote("missing")).rejects.toThrow("This note is no longer in Trash.");
   await expect(emptyTrash()).rejects.toThrow("Could not empty Trash.");
+});
+
+test("rejects malformed Trash responses instead of displaying invalid retention data", async (): Promise<void> => {
+  const trashed = {
+    ...note(1), deletedAt: "2026-01-01T00:00:00.000Z",
+    purgeAt: "2026-01-31T00:00:00.000Z", daysRemaining: 7
+  };
+  for (const invalid of [
+    { ...trashed, daysRemaining: -1 }, { ...trashed, daysRemaining: 1.5 },
+    { ...trashed, purgeAt: null }, { ...trashed, purgeAt: "not-a-date" }
+  ]) {
+    mockAdapter.mockImplementation(async (config) => response(config, { success: true, data: [invalid] }));
+    await expect(listTrash()).rejects.toThrow("invalid response");
+  }
+});
+
+test("reports Trash network and session errors without exposing response details", async (): Promise<void> => {
+  mockAdapter.mockImplementation(async (config) => {
+    throw new AxiosError("Internal request details", "ERR_NETWORK", config);
+  });
+  await expect(restoreNote("note-1")).rejects.toThrow("Cannot reach the server. Please try again.");
+  mockAdapter.mockImplementation(async (config) => {
+    throw new AxiosError("Internal response details", "ERR_BAD_REQUEST", config, undefined, {
+      ...response(config, { message: "private details" }), status: 401
+    });
+  });
+  await expect(listTrash()).rejects.toThrow("Your session has expired. Please sign in again.");
 });

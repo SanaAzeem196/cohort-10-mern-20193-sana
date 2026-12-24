@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { X } from "lucide-react";
 
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
 interface ModalProps {
   open: boolean;
   title: string;
@@ -23,9 +25,7 @@ export function Modal({ open, title, children, onClose, footer, icon, className 
       return;
     }
     const previous = document.activeElement;
-    const firstControl = dialogRef.current?.querySelector<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-    );
+    const firstControl = dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE);
     (firstControl ?? dialogRef.current)?.focus();
     function handleKey(event: KeyboardEvent): void {
       if (event.key === "Escape") {
@@ -34,9 +34,7 @@ export function Modal({ open, title, children, onClose, footer, icon, className 
       if (event.key !== "Tab" || !dialogRef.current) {
         return;
       }
-      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-      );
+      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
       if (focusable.length === 0) {
         event.preventDefault();
         return;
@@ -63,6 +61,18 @@ export function Modal({ open, title, children, onClose, footer, icon, className 
       }
     };
   }, [open]);
+
+  useEffect((): void => {
+    const dialog = dialogRef.current;
+    if (!open || !closeDisabled || !dialog) {
+      return;
+    }
+    const active = document.activeElement;
+    if (!dialog.contains(active) || (active instanceof HTMLElement && active.matches(":disabled"))) {
+      const next = dialog.querySelector<HTMLElement>(FOCUSABLE);
+      (next ?? dialog).focus();
+    }
+  }, [open, closeDisabled]);
 
   if (!open) {
     return null;

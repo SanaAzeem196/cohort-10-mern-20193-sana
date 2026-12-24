@@ -22,8 +22,13 @@ If an inherited `MONGODB_URI` or `MONGODB_URI_TEST` differs from that file, star
 and tests stop with a configuration error rather than silently switching databases.
 Set `JWT_SECRET` to a unique, cryptographically random secret of at least 32 bytes.
 Set `JWT_EXPIRES_IN` to a duration such as `30m`, `12h`, or `1d` (maximum `7d`).
+Set `JWT_REMEMBER_EXPIRES_IN` to the remembered-login duration (default `30d`).
 Restart the backend after updating the environment. Authentication cookies are
 HTTP-only, SameSite=Lax, and Secure when `NODE_ENV=production` (which requires HTTPS).
+Registration requires `acceptTerms: true` and stores the acceptance time. Login accepts
+an optional boolean `rememberMe`: when true, the cookie and JWT use the remembered-login
+duration; otherwise, the JWT uses `JWT_EXPIRES_IN` and the cookie is a browser-session cookie.
+The Terms and Privacy pages contain sample text for a learning project, not production policies.
 A successful logout clears the browser cookie; previously copied tokens remain usable until expiry.
 If the session has already expired, signing out returns to the login page; other
 logout errors are shown so the user can retry.

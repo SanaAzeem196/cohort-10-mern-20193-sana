@@ -33,7 +33,7 @@ test("uses credentialed API requests for signup, login, session restore, and log
     response(config, { success: true, data: config.url === "/auth/logout" ? { message: "Logged out" } : user })
   );
 
-  await expect(register({ name: "Example", ...credentials })).resolves.toEqual(user);
+  await expect(register({ name: "Example", ...credentials, acceptTerms: true })).resolves.toEqual(user);
   await expect(login(credentials)).resolves.toEqual(user);
   await expect(getCurrentUser()).resolves.toEqual(user);
   await expect(logout()).resolves.toBeUndefined();
@@ -71,7 +71,7 @@ test("surfaces duplicate account, network, and malformed response errors", async
   mockAdapter.mockImplementationOnce(async (config) => {
     throw new AxiosError("Conflict", "ERR_BAD_REQUEST", config, undefined, response(config, {}, 409));
   });
-  await expect(register({ name: "Example", ...credentials }))
+  await expect(register({ name: "Example", ...credentials, acceptTerms: true }))
     .rejects.toThrow("An account with this email already exists.");
   mockAdapter.mockRejectedValueOnce(new AxiosError("Network error"));
   await expect(getCurrentUser()).rejects.toThrow("Cannot reach the server. Please try again.");

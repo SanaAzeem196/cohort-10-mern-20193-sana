@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import App from "../src/App";
 import * as authService from "../src/services/authService";
 import * as noteService from "../src/services/noteService";
@@ -95,8 +95,10 @@ test("navigates to the user profile", async (): Promise<void> => {
   jest.mocked(noteService.listNotes).mockResolvedValue([]);
   render(<App />);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Profile" }));
-  expect(await screen.findByRole("heading", { name: "User profile" })).toBeInTheDocument();
-  expect(screen.getByText("Example")).toBeInTheDocument();
-  expect(screen.getByText("example@example.com")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("link", { name: "Profile" }));
+  const profileHeading = await screen.findByRole("heading", { name: "User profile" });
+  const profileCard = profileHeading.closest("section");
+  expect(profileCard).not.toBeNull();
+  expect(within(profileCard as HTMLElement).getByText("Example")).toBeInTheDocument();
+  expect(within(profileCard as HTMLElement).getByText("example@example.com")).toBeInTheDocument();
 });

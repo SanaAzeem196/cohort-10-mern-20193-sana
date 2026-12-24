@@ -78,7 +78,7 @@ export function NoteEditorPage(): ReactElement {
       } else {
         await createNote({ title: trimmedTitle, content });
       }
-      navigate("/", { replace: true });
+      navigate("/notes", { replace: true });
     } catch (caught: unknown) {
       setError(caught instanceof NoteServiceError ? caught.message : "Could not save the note.");
     } finally {
@@ -87,7 +87,7 @@ export function NoteEditorPage(): ReactElement {
   }
 
   function handleCancel(): void {
-    navigate("/", { replace: true });
+    navigate("/notes", { replace: true });
   }
 
   if (loading) {

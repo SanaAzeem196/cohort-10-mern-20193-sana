@@ -10,12 +10,14 @@ const passwordSchema = z.string().min(8).refine(
 export const registerSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
   email: emailSchema,
-  password: passwordSchema
+  password: passwordSchema,
+  acceptTerms: z.literal(true)
 });
 
 export const loginSchema = z.strictObject({
   email: emailSchema,
-  password: passwordSchema
+  password: passwordSchema,
+  rememberMe: z.boolean().optional()
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

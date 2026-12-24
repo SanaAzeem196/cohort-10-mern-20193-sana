@@ -22,7 +22,7 @@ export function authenticate(config: AuthConfig): RequestHandler {
       try {
         payload = jwt.verify(token, config.secret, {
           algorithms: ["HS256"],
-          maxAge: config.expiresInSeconds
+          maxAge: Math.max(config.expiresInSeconds, config.rememberExpiresInSeconds)
         });
       } catch (error: unknown) {
         if (error instanceof jwt.JsonWebTokenError) {
@@ -34,6 +34,12 @@ export function authenticate(config: AuthConfig): RequestHandler {
       if (
         typeof payload === "string" ||
         typeof payload.exp !== "number" ||
+        typeof payload.iat !== "number" ||
+        (payload.rememberMe !== undefined && payload.rememberMe !== true) ||
+        payload.iat > Math.floor(Date.now() / 1000) ||
+        Math.floor(Date.now() / 1000) >= payload.iat + (
+          payload.rememberMe === true ? config.rememberExpiresInSeconds : config.expiresInSeconds
+        ) ||
         !payload.sub ||
         !mongoose.isObjectIdOrHexString(payload.sub)
       ) {

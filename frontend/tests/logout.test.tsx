@@ -40,6 +40,6 @@ test("an expired session redirects to login when the user signs out", async (): 
   fireEvent.click(screen.getByRole("button", { name: "Profile" }));
   expect(await screen.findByRole("heading", { name: "User profile" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Your notes missed you" })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/login");
 });

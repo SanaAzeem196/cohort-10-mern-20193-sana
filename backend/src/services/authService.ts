@@ -12,7 +12,7 @@ function publicUser(user: { _id: mongoose.Types.ObjectId; name: string; email: s
 export async function registerUser(input: RegisterInput): Promise<AuthUser> {
   const password = await bcrypt.hash(input.password, 12);
   try {
-    const user = await User.create({ name: input.name, email: input.email, password });
+    const user = await User.create({ name: input.name, email: input.email, password, termsAcceptedAt: new Date() });
     return publicUser(user);
   } catch (error: unknown) {
     if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000 && error.keyPattern?.email) {

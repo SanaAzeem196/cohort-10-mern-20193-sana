@@ -6,9 +6,12 @@ const passwordSchema = z.string().min(8, "Password must be at least 8 characters
   "Password must not exceed 72 bytes."
 );
 
-export const loginSchema = z.object({ email: emailSchema, password: passwordSchema });
-export const registerSchema = loginSchema.extend({
-  name: z.string().trim().min(1, "Enter your name.").max(100, "Name must not exceed 100 characters.")
+export const loginSchema = z.object({ email: emailSchema, password: passwordSchema, rememberMe: z.boolean().optional() });
+export const registerSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  name: z.string().trim().min(1, "Enter your name.").max(100, "Name must not exceed 100 characters."),
+  acceptTerms: z.literal(true, { error: "Please accept the Terms and Privacy Policy." })
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

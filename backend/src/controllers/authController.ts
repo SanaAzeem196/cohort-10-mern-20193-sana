@@ -11,13 +11,18 @@ function cookieOptions(config: AuthConfig): CookieOptions {
   return { httpOnly: true, secure: config.secureCookies, sameSite: "lax", path: "/" };
 }
 
-function signIn(res: Parameters<RequestHandler>[1], user: AuthUser, config: AuthConfig): void {
-  const token = jwt.sign({}, config.secret, {
+function signIn(res: Parameters<RequestHandler>[1], user: AuthUser, config: AuthConfig, rememberMe: boolean): void {
+  const expiresIn = rememberMe ? config.rememberExpiresInSeconds : config.expiresInSeconds;
+  const token = jwt.sign(rememberMe ? { rememberMe: true } : {}, config.secret, {
     algorithm: "HS256",
     subject: user.id,
-    expiresIn: config.expiresInSeconds
+    expiresIn
   });
-  res.cookie(authCookieName, token, { ...cookieOptions(config), maxAge: config.expiresInSeconds * 1000 });
+  const options = cookieOptions(config);
+  if (rememberMe) {
+    options.maxAge = expiresIn * 1000;
+  }
+  res.cookie(authCookieName, token, options);
 }
 
 export function register(config: AuthConfig): RequestHandler {
@@ -28,7 +33,7 @@ export function register(config: AuthConfig): RequestHandler {
         throw new AppError("Invalid registration data", 400, "VALIDATION_ERROR");
       }
       const user = await registerUser(result.data);
-      signIn(res, user, config);
+      signIn(res, user, config, false);
       res.status(201).json({ success: true, data: user });
     } catch (error: unknown) {
       next(error);
@@ -44,7 +49,7 @@ export function login(config: AuthConfig): RequestHandler {
         throw new AppError("Invalid login data", 400, "VALIDATION_ERROR");
       }
       const user = await loginUser(result.data);
-      signIn(res, user, config);
+      signIn(res, user, config, result.data.rememberMe === true);
       res.status(200).json({ success: true, data: user });
     } catch (error: unknown) {
       next(error);

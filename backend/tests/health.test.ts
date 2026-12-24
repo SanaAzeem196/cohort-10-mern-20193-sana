@@ -8,6 +8,7 @@ describe("API foundation", (): void => {
   const app = createApp("http://localhost:5173", {
     secret: "test-secret-not-used-for-health",
     expiresInSeconds: 3600,
+    rememberExpiresInSeconds: 2592000,
     secureCookies: false
   });
 

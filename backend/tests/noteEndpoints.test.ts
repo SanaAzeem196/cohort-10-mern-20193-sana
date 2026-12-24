@@ -13,18 +13,21 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
   const config = {
     secret: randomBytes(32).toString("hex"),
     expiresInSeconds: 3600,
+    rememberExpiresInSeconds: 2592000,
     secureCookies: false
   };
   const app: Express = createApp("http://localhost:5173", config);
   const ownerCredentials = {
     name: "Owner",
     email: `owner-${randomBytes(12).toString("hex")}@example.invalid`,
-    password: "owner password"
+    password: "owner password",
+    acceptTerms: true
   };
   const otherCredentials = {
     name: "Other",
     email: `other-${randomBytes(12).toString("hex")}@example.invalid`,
-    password: "other password"
+    password: "other password",
+    acceptTerms: true
   };
   let ownerId: string;
   let otherId: string;
@@ -43,21 +46,32 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
     await Promise.all([User.init(), Note.init()]);
   });
 
+  async function cleanupTestUsers(): Promise<void> {
+    const filter = { email: { $in: [ownerCredentials.email, otherCredentials.email] } };
+    const users = await User.find(filter).select("_id");
+    const ids = users.map((user): mongoose.Types.ObjectId => user._id);
+    if (ids.length > 0) {
+      await Note.deleteMany({ user: { $in: ids } });
+      await User.deleteMany({ _id: { $in: ids } });
+    }
+  }
+
   beforeEach(async (): Promise<void> => {
-    await Note.deleteMany({});
-    await User.deleteMany({ email: { $in: [ownerCredentials.email, otherCredentials.email] } });
+    await cleanupTestUsers();
     ownerId = "";
     otherId = "";
   });
 
+  afterEach(async (): Promise<void> => {
+    if (mongoose.connection.readyState === 1) {
+      await cleanupTestUsers();
+    }
+  });
+
   after(async (): Promise<void> => {
-    await Note.deleteMany({
-      $or: [
-        { user: ownerId ? new mongoose.Types.ObjectId(ownerId) : new mongoose.Types.ObjectId() },
-        { user: otherId ? new mongoose.Types.ObjectId(otherId) : new mongoose.Types.ObjectId() }
-      ]
-    });
-    await User.deleteMany({ email: { $in: [ownerCredentials.email, otherCredentials.email] } });
+    if (mongoose.connection.readyState === 1) {
+      await cleanupTestUsers();
+    }
     await mongoose.disconnect();
   });
 

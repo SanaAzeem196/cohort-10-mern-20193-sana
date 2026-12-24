@@ -12,22 +12,27 @@ interface ModalProps {
 
 export function Modal({ open, title, children, onClose, footer }: ModalProps): ReactElement | null {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect((): (() => void) | undefined => {
     if (!open) {
       return;
     }
     const previous = document.activeElement;
-    dialogRef.current?.focus();
+    const firstControl = dialogRef.current?.querySelector<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+    );
+    (firstControl ?? dialogRef.current)?.focus();
     function handleKey(event: KeyboardEvent): void {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
       }
       if (event.key !== "Tab" || !dialogRef.current) {
         return;
       }
       const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
       );
       if (focusable.length === 0) {
         event.preventDefault();
@@ -39,7 +44,7 @@ export function Modal({ open, title, children, onClose, footer }: ModalProps): R
         event.preventDefault();
         return;
       }
-      if (event.shiftKey && document.activeElement === first) {
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -54,7 +59,7 @@ export function Modal({ open, title, children, onClose, footer }: ModalProps): R
         previous.focus();
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) {
     return null;

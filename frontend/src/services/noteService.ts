@@ -25,9 +25,22 @@ const categorySchema = z.object({ _id: z.string().min(1), name: z.string(), colo
 const tagSchema = z.object({ tag: z.string(), count: z.number().int().nonnegative() });
 const categoriesResponseSchema = z.object({ success: z.literal(true), data: z.array(categorySchema) });
 const tagsResponseSchema = z.object({ success: z.literal(true), data: z.array(tagSchema) });
+const trashNoteSchema = noteSchema.extend({
+  deletedAt: z.string().datetime({ offset: true }),
+  purgeAt: z.string().datetime({ offset: true }),
+  daysRemaining: z.number().int().nonnegative()
+});
+const trashResponseSchema = z.object({ success: z.literal(true), data: z.array(trashNoteSchema) });
+const restoreAllResponseSchema = z.object({
+  success: z.literal(true), data: z.object({ restoredCount: z.number().int().nonnegative() })
+});
+const emptyTrashResponseSchema = z.object({
+  success: z.literal(true), data: z.object({ deletedCount: z.number().int().nonnegative() })
+});
 
 export type Category = z.infer<typeof categorySchema>;
 export type TagCount = z.infer<typeof tagSchema>;
+export type TrashNote = z.infer<typeof trashNoteSchema>;
 export type NoteSort = "updated_desc" | "updated_asc" | "created_desc" | "title_asc";
 export interface NotesQuery {
   q?: string;
@@ -70,6 +83,21 @@ function toNoteError(error: unknown): NoteServiceError {
     }
   }
   return new NoteServiceError("Could not load notes. Please try again.");
+}
+
+function toTrashError(error: unknown, fallback: string, missingNote = false): NoteServiceError {
+  if (error instanceof NoteServiceError) {
+    return error;
+  }
+  if (axios.isAxiosError(error)) {
+    if (!error.response || error.response.status === 401) {
+      return toNoteError(error);
+    }
+    if (missingNote && error.response.status === 404) {
+      return new NoteServiceError("This note is no longer in Trash. Refresh the page and try again.");
+    }
+  }
+  return new NoteServiceError(fallback);
 }
 
 export async function listNotes(): Promise<Note[]> {
@@ -234,5 +262,68 @@ export async function deleteNote(noteId: string): Promise<void> {
     }
   } catch (error: unknown) {
     throw toNoteError(error);
+  }
+}
+
+export async function listTrash(): Promise<TrashNote[]> {
+  try {
+    const response = await api.get<unknown>("/notes/trash");
+    const result = trashResponseSchema.safeParse(response.data);
+    if (!result.success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return result.data.data;
+  } catch (error: unknown) {
+    throw toTrashError(error, "Could not load Trash. Please try again.");
+  }
+}
+
+export async function restoreNote(noteId: string): Promise<Note> {
+  try {
+    const response = await api.post<unknown>(`/notes/${encodeURIComponent(noteId)}/restore`);
+    const result = noteResponseSchema.safeParse(response.data);
+    if (!result.success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return result.data.data;
+  } catch (error: unknown) {
+    throw toTrashError(error, "Could not restore the note. Please try again.", true);
+  }
+}
+
+export async function permanentlyDeleteNote(noteId: string): Promise<void> {
+  try {
+    const response = await api.delete<unknown>(`/notes/${encodeURIComponent(noteId)}/permanent`);
+    if (!messageResponseSchema.safeParse(response.data).success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+  } catch (error: unknown) {
+    throw toTrashError(error, "Could not delete the note. Please try again.", true);
+  }
+}
+
+export async function restoreAllNotes(): Promise<number> {
+  try {
+    const response = await api.post<unknown>("/notes/trash/restore-all");
+    const result = restoreAllResponseSchema.safeParse(response.data);
+    if (!result.success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return result.data.data.restoredCount;
+  } catch (error: unknown) {
+    throw toTrashError(error, "Could not restore notes. Please try again.");
+  }
+}
+
+export async function emptyTrash(): Promise<number> {
+  try {
+    const response = await api.delete<unknown>("/notes/trash");
+    const result = emptyTrashResponseSchema.safeParse(response.data);
+    if (!result.success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return result.data.data.deletedCount;
+  } catch (error: unknown) {
+    throw toTrashError(error, "Could not empty Trash. Please try again.");
   }
 }

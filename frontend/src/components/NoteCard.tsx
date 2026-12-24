@@ -1,9 +1,9 @@
-import DOMPurify from "dompurify";
 import { Pencil, Pin, Tag, Trash2 } from "lucide-react";
 import type { ReactElement } from "react";
 import type { Category } from "../services/noteService";
 import type { Note } from "../types/note";
 import { LeafSprig } from "./LeafSprig";
+import { NotePreview } from "./NotePreview";
 
 interface NoteCardProps {
   note: Note;
@@ -17,10 +17,6 @@ interface NoteCardProps {
 }
 
 export function NoteCard({ note, category, busy, onEdit, onDelete, onPin, onCategory, onTag }: NoteCardProps): ReactElement {
-  const preview = DOMPurify.sanitize(note.content, {
-    ALLOWED_TAGS: ["p", "br", "ul", "ol", "li", "strong", "em", "b", "i", "u"],
-    ALLOWED_ATTR: []
-  });
   return (
     <article className="note-card">
       <LeafSprig className="note-card__leaf note-card__leaf--top" mirrored />
@@ -36,7 +32,7 @@ export function NoteCard({ note, category, busy, onEdit, onDelete, onPin, onCate
         </button>
       </div>
       <h2><button type="button" className="note-card__title" onClick={onEdit}>{note.title}</button></h2>
-      <div className="note-card__preview" dangerouslySetInnerHTML={{ __html: preview }} />
+      <NotePreview content={note.content} />
       <div className="note-card__meta">
         <div className="note-card__tags">
           {(note.tags?.length ?? 0) > 0 && <Tag size={15} aria-hidden="true" />}

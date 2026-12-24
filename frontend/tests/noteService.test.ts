@@ -1,6 +1,9 @@
 import axios, { AxiosError } from "axios";
 import type { AxiosAdapter, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from "axios";
-import { createCategory, listCategories, listNotes, listNotesPage, listTags, setNotePinned } from "../src/services/noteService";
+import {
+  createCategory, emptyTrash, listCategories, listNotes, listNotesPage, listTags, listTrash,
+  permanentlyDeleteNote, restoreAllNotes, restoreNote, setNotePinned
+} from "../src/services/noteService";
 
 const mockAdapter = jest.fn<ReturnType<AxiosAdapter>, Parameters<AxiosAdapter>>();
 
@@ -103,4 +106,51 @@ test("reports a duplicate category without exposing the server error", async ():
   await expect(createCategory("Plans")).rejects.toThrow("A category with this name already exists.");
   expect(mockAdapter.mock.calls[0]?.[0].url).toBe("/categories");
   expect(JSON.parse(String(mockAdapter.mock.calls[0]?.[0].data))).toEqual({ name: "Plans" });
+});
+
+test("validates Trash response dates and days remaining", async (): Promise<void> => {
+  const trashed = {
+    ...note(1), deletedAt: "2026-01-01T00:00:00.000Z",
+    purgeAt: "2026-01-31T00:00:00.000Z", daysRemaining: 7
+  };
+  mockAdapter.mockImplementation(async (config) => response(config, { success: true, data: [trashed] }));
+  await expect(listTrash()).resolves.toMatchObject([{ daysRemaining: 7 }]);
+  expect(mockAdapter.mock.calls[0]?.[0].url).toBe("/notes/trash");
+  mockAdapter.mockImplementation(async (config) => response(config, {
+    success: true, data: [{ ...trashed, deletedAt: "invalid" }]
+  }));
+  await expect(listTrash()).rejects.toThrow("invalid response");
+});
+
+test("uses the Trash mutation endpoints and validates their response envelopes", async (): Promise<void> => {
+  mockAdapter.mockImplementation(async (config) => {
+    if (config.url === "/notes/note%2F1/restore") {
+      return response(config, { success: true, data: note(1) });
+    }
+    if (config.url === "/notes/note%2F1/permanent") {
+      return response(config, { success: true, data: { message: "Deleted" } });
+    }
+    if (config.url === "/notes/trash/restore-all") {
+      return response(config, { success: true, data: { restoredCount: 2 } });
+    }
+    return response(config, { success: true, data: { deletedCount: 1 } });
+  });
+  await restoreNote("note/1");
+  await permanentlyDeleteNote("note/1");
+  expect(await restoreAllNotes()).toBe(2);
+  expect(await emptyTrash()).toBe(1);
+  expect(mockAdapter.mock.calls.map(([config]) => [config.method, config.url])).toEqual([
+    ["post", "/notes/note%2F1/restore"], ["delete", "/notes/note%2F1/permanent"],
+    ["post", "/notes/trash/restore-all"], ["delete", "/notes/trash"]
+  ]);
+  mockAdapter.mockImplementation(async (config) => response(config, { success: true, data: { deletedCount: -1 } }));
+  await expect(emptyTrash()).rejects.toThrow("invalid response");
+});
+
+test("reports missing trashed notes without treating a missing bulk endpoint as a note", async (): Promise<void> => {
+  mockAdapter.mockImplementation(async (config) => {
+    throw new AxiosError("Not found", "ERR_BAD_REQUEST", config, undefined, { ...response(config, {}), status: 404 });
+  });
+  await expect(restoreNote("missing")).rejects.toThrow("This note is no longer in Trash.");
+  await expect(emptyTrash()).rejects.toThrow("Could not empty Trash.");
 });

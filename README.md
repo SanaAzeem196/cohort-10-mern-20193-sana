@@ -65,8 +65,8 @@ and remembered grid/list views. The New Note menu can preselect a category.
 The editor supports rich-text formatting, categories, tags, pinning, character
 counts, and unsaved-change warnings. Category creation takes effect immediately;
 note changes are saved manually.
-Deleting a note moves it to Trash for 30 days. The Trash API is available now;
-the Trash page and its controls are introduced in the next stage.
+Deleting a note moves it to Trash for 30 days. The Trash page supports restoring
+or permanently deleting individual notes, restoring all notes, and emptying Trash.
 
 Run `npm test` and `npm run build` in each package. Backend tests refuse to run
 without both database settings or when their database names match. Authentication

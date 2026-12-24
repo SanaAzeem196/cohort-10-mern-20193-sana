@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Card } from "../components/Card";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { NoteCard } from "../components/NoteCard";
 import { Skeleton } from "../components/Skeleton";
@@ -45,6 +46,8 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Note | null>(null);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect((): void => {
     if (notice && location.state) {
@@ -91,21 +94,22 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
   }
 
   async function performAction(note: Note, action: "delete" | "pin"): Promise<void> {
-    if (action === "delete" && !window.confirm(`Move "${note.title}" to Trash? You can restore it within 30 days.`)) {
-      return;
-    }
     setActionError("");
+    setDeleteError("");
     setBusy(note._id);
     try {
       if (action === "delete") {
         await deleteNote(note._id);
+        setDeleteTarget(null);
+        setNotice("Note moved to Trash");
         refreshTags();
       } else {
         await setNotePinned(note._id, !note.pinned);
       }
       setRevision((value) => value + 1);
     } catch (error: unknown) {
-      setActionError(error instanceof NoteServiceError ? error.message : "Could not update the note.");
+      const message = error instanceof NoteServiceError ? error.message : "Could not update the note.";
+      if (action === "delete") { setDeleteError(message); } else { setActionError(message); }
     } finally {
       setBusy("");
     }
@@ -170,7 +174,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
               {notes.map((note) => (
                 <NoteCard key={note._id} note={note} category={categories.find((item) => item._id === note.category)}
                   busy={Boolean(busy)} onEdit={(): void => { void navigate(`/notes/edit/${encodeURIComponent(note._id)}`); }}
-                  onDelete={(): void => { void performAction(note, "delete"); }}
+                  onDelete={(): void => { setDeleteError(""); setDeleteTarget(note); }}
                   onPin={(): void => { void performAction(note, "pin"); }}
                   onCategory={(): void => filter("category", note.category ?? "none")}
                   onTag={(value): void => filter("tag", value)} />
@@ -184,6 +188,11 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
           </>
         )}
       </Card>
+      <ConfirmDialog open={deleteTarget !== null} title="Delete Note?"
+        message="This note will be moved to Trash. You can restore it within 30 days."
+        confirmLabel="Delete" busy={Boolean(busy)} error={deleteError}
+        onClose={(): void => setDeleteTarget(null)}
+        onConfirm={(): void => { if (deleteTarget) { void performAction(deleteTarget, "delete"); } }} />
     </section>
   );
 }

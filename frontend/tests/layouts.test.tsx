@@ -16,6 +16,7 @@ jest.mock("../src/services/noteService", () => ({
   listNotesPage: jest.fn(),
   listCategories: jest.fn(),
   listTags: jest.fn(),
+  listTrash: jest.fn(),
   getNote: jest.fn(),
   deleteNote: jest.fn()
 }));
@@ -34,6 +35,7 @@ beforeEach((): void => {
   jest.mocked(noteService.listNotesPage).mockResolvedValue({ notes: [], total: 0 });
   jest.mocked(noteService.listCategories).mockResolvedValue([]);
   jest.mocked(noteService.listTags).mockResolvedValue([]);
+  jest.mocked(noteService.listTrash).mockResolvedValue([]);
   jest.mocked(noteService.getNote).mockResolvedValue(note);
 });
 
@@ -84,10 +86,11 @@ test("legacy note routes redirect to the editor without losing the note", async 
   expect(screen.getAllByRole("main")).toHaveLength(1);
 });
 
-test("static trash route is not treated as a note ID before Trash exists", async (): Promise<void> => {
+test("static trash route is not treated as a note ID", async (): Promise<void> => {
   window.history.replaceState({}, "", "/notes/trash");
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
-  expect(window.location.pathname).toBe("/notes");
+  expect(await screen.findByRole("heading", { name: "Trash" })).toBeInTheDocument();
+  expect(await screen.findByText("Trash is empty")).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/notes/trash");
   expect(noteService.getNote).not.toHaveBeenCalled();
 });

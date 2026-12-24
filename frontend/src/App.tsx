@@ -12,6 +12,7 @@ import { NotesPage } from "./pages/NotesPage";
 import { NoteEditorPage } from "./pages/NoteEditorPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { PolicyPage } from "./pages/PolicyPage";
+import { TrashPage } from "./pages/TrashPage";
 
 function AppRoutes(): ReactElement {
   const { state, retry, logout } = useAuth();
@@ -48,7 +49,9 @@ function AppRoutes(): ReactElement {
           : <Navigate to="/login" replace />} />
         <Route path="/notes/new" element={<FocusLayout><NoteEditorPage /></FocusLayout>} />
         <Route path="/notes/edit/:id" element={<FocusLayout><NoteEditorPage /></FocusLayout>} />
-        <Route path="/notes/trash" element={<Navigate to="/notes" replace />} />
+        <Route path="/notes/trash" element={state.user
+          ? <AppShell user={state.user} onLogout={async (): Promise<void> => { await logout(); }}><TrashPage /></AppShell>
+          : <Navigate to="/login" replace />} />
         <Route path="/notes/:id" element={<LegacyNoteRedirect />} />
         <Route path="/profile" element={state.user
           ? <AppShell user={state.user} onLogout={async (): Promise<void> => { await logout(); }}><ProfilePage /></AppShell>

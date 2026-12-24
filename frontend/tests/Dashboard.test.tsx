@@ -47,22 +47,21 @@ test("shows backend notes safely and opens the create route", async (): Promise<
 test("requires confirmation and refreshes the list after deleting", async (): Promise<void> => {
   jest.mocked(noteService.listNotesPage).mockResolvedValueOnce({ notes: [note], total: 1 })
     .mockResolvedValue({ notes: [], total: 0 });
-  const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Delete Meeting notes" }));
-  expect(confirm).toHaveBeenCalledWith('Move "Meeting notes" to Trash? You can restore it within 30 days.');
+  const dialog = screen.getByRole("dialog", { name: "Delete Note?" });
+  expect(dialog).toHaveTextContent("This note will be moved to Trash. You can restore it within 30 days.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   expect(await screen.findByText("No notes yet")).toBeInTheDocument();
   expect(noteService.deleteNote).toHaveBeenCalledWith("note-1");
-  confirm.mockRestore();
 });
 
 test("keeps a note when deletion is canceled", async (): Promise<void> => {
-  const confirm = jest.spyOn(window, "confirm").mockReturnValue(false);
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Delete Meeting notes" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Delete Note?" })).getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("button", { name: "Meeting notes" })).toBeInTheDocument();
   expect(noteService.deleteNote).not.toHaveBeenCalled();
-  confirm.mockRestore();
 });
 
 test("shows a load error and allows retry", async (): Promise<void> => {
@@ -76,12 +75,11 @@ test("shows a load error and allows retry", async (): Promise<void> => {
 
 test("shows a delete error and keeps the note", async (): Promise<void> => {
   jest.mocked(noteService.deleteNote).mockRejectedValue(new noteService.NoteServiceError("Could not delete the note."));
-  const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Delete Meeting notes" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Delete Note?" })).getByRole("button", { name: "Delete" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not delete the note.");
-  expect(screen.getByRole("button", { name: "Meeting notes" })).toBeInTheDocument();
-  confirm.mockRestore();
+  expect(screen.getByRole("dialog", { name: "Delete Note?" })).toBeInTheDocument();
 });
 
 test("navigates to the user profile", async (): Promise<void> => {

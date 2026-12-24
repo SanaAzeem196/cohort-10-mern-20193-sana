@@ -8,12 +8,15 @@ interface ModalProps {
   children: ReactNode;
   onClose: () => void;
   footer?: ReactNode;
+  icon?: ReactNode;
+  className?: string;
+  closeDisabled?: boolean;
 }
 
-export function Modal({ open, title, children, onClose, footer }: ModalProps): ReactElement | null {
+export function Modal({ open, title, children, onClose, footer, icon, className = "", closeDisabled = false }: ModalProps): ReactElement | null {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  onCloseRef.current = (): void => { if (!closeDisabled) { onClose(); } };
 
   useEffect((): (() => void) | undefined => {
     if (!open) {
@@ -68,13 +71,14 @@ export function Modal({ open, title, children, onClose, footer }: ModalProps): R
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event): void => {
       if (event.target === event.currentTarget) {
-        onClose();
+        onCloseRef.current();
       }
     }}>
-      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
-        <button type="button" className="modal__close" aria-label="Close" onClick={onClose}>
+      <div ref={dialogRef} className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+        <button type="button" className="modal__close" aria-label="Close" disabled={closeDisabled} onClick={(): void => onCloseRef.current()}>
           <X size={18} />
         </button>
+        {icon}
         <h2>{title}</h2>
         <div className="modal__body">{children}</div>
         {footer && <div className="modal__footer">{footer}</div>}

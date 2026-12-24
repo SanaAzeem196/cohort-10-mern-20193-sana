@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { FileText, Home, LogOut, Menu, Pin, Plus, Tag, UserRound, X } from "lucide-react";
+import { FileText, Home, LogOut, Menu, Pin, Plus, Tag, Trash2, UserRound, X } from "lucide-react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import type { AuthUser } from "../../types/auth";
 import { APP_NAME, APP_TAGLINE } from "../../constants";
@@ -133,6 +133,7 @@ export function Sidebar({ user, onLogout }: SidebarProps): ReactElement {
                 }}>#{tag.tag} ({tag.count})</button>
               ))}
             </details>
+            <NavLink to="/notes/trash" onClick={closeDrawer}><Trash2 size={18} /> Trash</NavLink>
           </section>
           <section>
             <h2>My account</h2>

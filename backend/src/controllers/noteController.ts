@@ -2,20 +2,26 @@ import type { RequestHandler } from "express";
 import {
   createNote,
   deleteNote,
+  emptyTrash,
   getNote,
   listNotes,
+  listTrash,
+  permanentlyDeleteNote,
   pinNote,
+  restoreAllNotes,
+  restoreNote,
   updateNote
 } from "../services/noteService.ts";
 import { AppError } from "../utils/AppError.ts";
 import { authenticatedOwnerId } from "../utils/authenticatedOwnerId.ts";
-import { createNoteSchema, listNotesSchema, pinNoteSchema, updateNoteSchema } from "../validation/noteSchemas.ts";
+import { createNoteSchema, listNotesSchema, objectIdSchema, pinNoteSchema, updateNoteSchema } from "../validation/noteSchemas.ts";
 
 function noteIdParam(req: Parameters<RequestHandler>[0]): string {
-  if (typeof req.params.id !== "string") {
-    throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
+  const result = objectIdSchema.safeParse(req.params.id);
+  if (!result.success) {
+    throw new AppError("Note not found", 404, "INVALID_NOTE_ID");
   }
-  return req.params.id;
+  return result.data;
 }
 
 export const listNotesController: RequestHandler = async (req, res, next): Promise<void> => {
@@ -74,7 +80,52 @@ export const deleteNoteController: RequestHandler = async (req, res, next): Prom
   try {
     const ownerId = authenticatedOwnerId(req);
     await deleteNote(ownerId, noteIdParam(req));
-    res.status(200).json({ success: true, data: { message: "Note deleted" } });
+    res.status(200).json({ success: true, data: { message: "Note moved to Trash" } });
+  } catch (error: unknown) {
+    next(error);
+  }
+};
+
+export const listTrashController: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    const notes = await listTrash(authenticatedOwnerId(req));
+    res.status(200).json({ success: true, data: notes });
+  } catch (error: unknown) {
+    next(error);
+  }
+};
+
+export const restoreNoteController: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    const note = await restoreNote(authenticatedOwnerId(req), noteIdParam(req));
+    res.status(200).json({ success: true, data: note });
+  } catch (error: unknown) {
+    next(error);
+  }
+};
+
+export const permanentlyDeleteNoteController: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    await permanentlyDeleteNote(authenticatedOwnerId(req), noteIdParam(req));
+    res.status(200).json({ success: true, data: { message: "Note permanently deleted" } });
+  } catch (error: unknown) {
+    next(error);
+  }
+};
+
+export const restoreAllNotesController: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    const restoredCount = await restoreAllNotes(authenticatedOwnerId(req));
+    res.status(200).json({ success: true, data: { restoredCount } });
+  } catch (error: unknown) {
+    next(error);
+  }
+};
+
+export const emptyTrashController: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    const deletedCount = await emptyTrash(authenticatedOwnerId(req));
+    res.status(200).json({ success: true, data: { deletedCount } });
   } catch (error: unknown) {
     next(error);
   }

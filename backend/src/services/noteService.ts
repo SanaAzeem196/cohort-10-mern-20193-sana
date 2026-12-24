@@ -9,6 +9,8 @@ import type { CreateNoteInput, ListNotesInput, UpdateNoteInput } from "../valida
 
 export type NoteDocument = HydratedDocument<INote>;
 const characterSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TRASH_RETENTION_DAYS = 30;
 
 function prepareContent(input: string): { content: string; contentText: string } {
   const content = sanitizeNoteContent(input);
@@ -79,7 +81,7 @@ export async function listNotes(
 export async function getNote(ownerId: string, noteId: string): Promise<NoteDocument> {
   const user = ownerObjectId(ownerId);
   const id = noteObjectId(noteId);
-  const note = await Note.findOne({ _id: id, user });
+  const note = await Note.findOne({ _id: id, user, deletedAt: null });
   if (!note) {
     throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
   }
@@ -107,7 +109,7 @@ export async function updateNote(ownerId: string, noteId: string, input: UpdateN
   }
 
   const note = await Note.findOneAndUpdate(
-    { _id: id, user },
+    { _id: id, user, deletedAt: null },
     { $set: update },
     { returnDocument: "after", runValidators: true }
   );
@@ -134,13 +136,66 @@ export async function pinNote(ownerId: string, noteId: string, pinned: boolean):
 }
 
 export async function deleteNote(ownerId: string, noteId: string): Promise<void> {
-  const user = ownerObjectId(ownerId);
-  const id = noteObjectId(noteId);
-  const note = await Note.findOneAndDelete({ _id: id, user });
+  const deletedAt = new Date();
+  const purgeAt = new Date(deletedAt.getTime() + TRASH_RETENTION_DAYS * DAY_MS);
+  const note = await Note.findOneAndUpdate(
+    { _id: noteObjectId(noteId), user: ownerObjectId(ownerId), deletedAt: null },
+    { $set: { deletedAt, purgeAt } }
+  );
   if (!note) {
     throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
   }
+  logger.info("Note moved to Trash");
+}
 
+export async function listTrash(ownerId: string): Promise<Array<INote & { _id: NoteDocument["_id"]; daysRemaining: number }>> {
+  const notes = await Note.find({ user: ownerObjectId(ownerId), deletedAt: { $ne: null } })
+    .sort({ deletedAt: -1, _id: -1 });
+  const now = Date.now();
+  return notes.map((note) => {
+    if (!note.purgeAt || !Number.isFinite(note.purgeAt.getTime())) {
+      throw new Error("A trashed note has an invalid purge date");
+    }
+    return { ...note.toObject(), daysRemaining: Math.max(0, Math.ceil((note.purgeAt.getTime() - now) / DAY_MS)) };
+  });
+}
+
+export async function restoreNote(ownerId: string, noteId: string): Promise<NoteDocument> {
+  const note = await Note.findOneAndUpdate(
+    { _id: noteObjectId(noteId), user: ownerObjectId(ownerId), deletedAt: { $ne: null } },
+    { $set: { deletedAt: null, purgeAt: null } },
+    { returnDocument: "after" }
+  );
+  if (!note) {
+    throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
+  }
+  logger.info("Note restored from Trash");
+  return note;
+}
+
+export async function permanentlyDeleteNote(ownerId: string, noteId: string): Promise<void> {
+  const note = await Note.findOneAndDelete({
+    _id: noteObjectId(noteId), user: ownerObjectId(ownerId), deletedAt: { $ne: null }
+  });
+  if (!note) {
+    throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
+  }
+  logger.info("Note permanently deleted");
+}
+
+export async function restoreAllNotes(ownerId: string): Promise<number> {
+  const result = await Note.updateMany(
+    { user: ownerObjectId(ownerId), deletedAt: { $ne: null } },
+    { $set: { deletedAt: null, purgeAt: null } }
+  );
+  logger.info({ count: result.modifiedCount }, "Notes restored from Trash");
+  return result.modifiedCount;
+}
+
+export async function emptyTrash(ownerId: string): Promise<number> {
+  const result = await Note.deleteMany({ user: ownerObjectId(ownerId), deletedAt: { $ne: null } });
+  logger.info({ count: result.deletedCount }, "Trash emptied");
+  return result.deletedCount;
 }
 
 export async function listTags(ownerId: string): Promise<{ tag: string; count: number }[]> {

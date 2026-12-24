@@ -54,7 +54,7 @@ to the backend; adjust `VITE_API_PROXY_TARGET` if necessary. Set `CLIENT_ORIGIN`
 in the backend `.env` to the frontend's actual origin. The backend waits for a
 MongoDB connection before listening. `GET /api/health` returns the API health
 envelope; it is not an ongoing database readiness check.
-The backend also waits for the User email and Category uniqueness indexes before accepting requests.
+The backend also waits for the User, Category, and Note indexes before accepting requests.
 Registration creates Personal, Work, Ideas, and Study categories atomically with the
 account. Existing users with no categories get them on successful login or their next
 authenticated request. MongoDB Atlas must support transactions.
@@ -65,7 +65,8 @@ and remembered grid/list views. The New Note menu can preselect a category.
 The editor supports rich-text formatting, categories, tags, pinning, character
 counts, and unsaved-change warnings. Category creation takes effect immediately;
 note changes are saved manually.
-Until Trash is implemented, deleting a note permanently removes it.
+Deleting a note moves it to Trash for 30 days. The Trash API is available now;
+the Trash page and its controls are introduced in the next stage.
 
 Run `npm test` and `npm run build` in each package. Backend tests refuse to run
 without both database settings or when their database names match. Authentication
@@ -115,3 +116,22 @@ to another user returns 404.
 or `#8B795D` (default `#2C533E`). Names are case-insensitively unique per user;
 duplicates return 409. `GET /api/tags` returns `{ tag, count }` items, counting
 each active note once per tag.
+
+### Trash API
+
+`DELETE /api/notes/:id` moves an active note to Trash, setting `deletedAt` and
+`purgeAt` 30 days apart. Active list, read, update, pin, and tag queries exclude
+trashed notes. `GET /api/notes/trash` returns the user's trashed notes with an
+integer `daysRemaining` (rounded up, minimum zero). Restore one with
+`POST /api/notes/:id/restore`, or permanently delete one with
+`DELETE /api/notes/:id/permanent`. Both return 404 for active, missing, or
+other users' notes. `POST /api/notes/trash/restore-all` returns
+`data: { restoredCount }`; `DELETE /api/notes/trash` returns
+`data: { deletedCount }`. Bulk operations affect only the caller's trashed notes.
+Restoring clears both retention dates.
+
+MongoDB's TTL index removes notes after their `purgeAt` date; deletion is
+asynchronous and may happen later than the exact expiration time. Until MongoDB
+removes an expired note, it remains in Trash with zero days remaining and can
+still be restored. Creating the TTL index also applies to any existing documents
+with a `purgeAt` date.

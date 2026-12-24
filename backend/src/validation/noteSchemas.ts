@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { NOTE_CONTENT_MAX_LENGTH, NOTE_TITLE_MAX_LENGTH } from "../models/Note.ts";
 
-const objectIdSchema = z.string().regex(/^[0-9a-f]{24}$/i);
+export const objectIdSchema = z.string().regex(/^[0-9a-f]{24}$/i);
 const tagSchema = z.string().trim().toLowerCase().min(1).max(30).regex(/^\S+$/u);
 const noteMetadata = {
   category: objectIdSchema.nullable().optional(),

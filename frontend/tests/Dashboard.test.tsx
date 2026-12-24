@@ -50,7 +50,7 @@ test("requires confirmation and refreshes the list after deleting", async (): Pr
   const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Delete Meeting notes" }));
-  expect(confirm).toHaveBeenCalledWith('Delete "Meeting notes"? This action cannot be undone.');
+  expect(confirm).toHaveBeenCalledWith('Move "Meeting notes" to Trash? You can restore it within 30 days.');
   expect(await screen.findByText("No notes yet")).toBeInTheDocument();
   expect(noteService.deleteNote).toHaveBeenCalledWith("note-1");
   confirm.mockRestore();

@@ -91,7 +91,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
   }
 
   async function performAction(note: Note, action: "delete" | "pin"): Promise<void> {
-    if (action === "delete" && !window.confirm(`Delete "${note.title}"? This action cannot be undone.`)) {
+    if (action === "delete" && !window.confirm(`Move "${note.title}" to Trash? You can restore it within 30 days.`)) {
       return;
     }
     setActionError("");

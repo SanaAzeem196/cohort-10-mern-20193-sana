@@ -46,5 +46,6 @@ noteSchema.index({ user: 1, deletedAt: 1, updatedAt: -1 });
 noteSchema.index({ user: 1, pinned: 1 });
 noteSchema.index({ user: 1, category: 1 });
 noteSchema.index({ user: 1, tags: 1 });
+noteSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 
 export const Note = model<INote>("Note", noteSchema);

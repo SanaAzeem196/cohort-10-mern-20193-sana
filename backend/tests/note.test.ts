@@ -14,6 +14,7 @@ describe("Note model and validation", (): void => {
     expect(note.user.toString()).to.equal(ownerId.toString());
     const indexes = Note.schema.indexes();
     expect(indexes.some(([fields]) => fields.user === 1 && fields.updatedAt === -1)).to.equal(true);
+    expect(indexes.some(([fields, options]) => fields.purgeAt === 1 && options.expireAfterSeconds === 0)).to.equal(true);
   });
 
   it("rejects a missing owner and oversized title", async (): Promise<void> => {

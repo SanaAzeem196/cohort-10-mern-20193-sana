@@ -87,6 +87,11 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
     expect((await request(app).put("/api/notes/not-an-id").send({ title: "Changed" })).status).to.equal(401);
     expect((await request(app).delete("/api/notes/not-an-id")).status).to.equal(401);
     expect((await request(app).patch("/api/notes/not-an-id/pin").send({ pinned: true })).status).to.equal(401);
+    expect((await request(app).get("/api/notes/trash")).status).to.equal(401);
+    expect((await request(app).post("/api/notes/not-an-id/restore")).status).to.equal(401);
+    expect((await request(app).delete("/api/notes/not-an-id/permanent")).status).to.equal(401);
+    expect((await request(app).post("/api/notes/trash/restore-all")).status).to.equal(401);
+    expect((await request(app).delete("/api/notes/trash")).status).to.equal(401);
     expect((await request(app).get("/api/categories")).status).to.equal(401);
     expect((await request(app).post("/api/categories").send({ name: "New" })).status).to.equal(401);
     expect((await request(app).get("/api/tags")).status).to.equal(401);
@@ -150,6 +155,103 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
 
     expect((await owner.delete(`/api/notes/${ownerNoteId}`)).status).to.equal(200);
     expect((await owner.get(`/api/notes/${ownerNoteId}`)).status).to.equal(404);
+  });
+
+  it("moves notes to Trash, hides them from active operations, and restores them", async (): Promise<void> => {
+    const owner = request.agent(app);
+    const other = request.agent(app);
+    expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
+    expect((await other.post("/api/auth/register").send(otherCredentials)).status).to.equal(201);
+    const created = await owner.post("/api/notes").send({
+      title: "Keep me", content: "<p>Body</p>", tags: ["keep"], pinned: true
+    });
+    expect(created.status).to.equal(201);
+    const id: string = created.body.data._id;
+    expect((await owner.delete(`/api/notes/${id}`)).body.data.message).to.equal("Note moved to Trash");
+
+    const trash = await owner.get("/api/notes/trash");
+    expect(trash.status).to.equal(200);
+    expect(trash.body.data).to.have.length(1);
+    const trashed = trash.body.data[0];
+    expect(trashed).to.include({ _id: id, title: "Keep me", daysRemaining: 30 });
+    expect(Date.parse(trashed.purgeAt) - Date.parse(trashed.deletedAt)).to.equal(30 * 24 * 60 * 60 * 1000);
+    expect((await owner.get("/api/notes")).body.data).to.have.length(0);
+    expect((await owner.get("/api/tags")).body.data).to.deep.equal([]);
+    expect((await owner.get(`/api/notes/${id}`)).status).to.equal(404);
+    expect((await owner.put(`/api/notes/${id}`).send({ title: "Changed" })).status).to.equal(404);
+    expect((await owner.patch(`/api/notes/${id}/pin`).send({ pinned: false })).status).to.equal(404);
+    expect((await owner.delete(`/api/notes/${id}`)).status).to.equal(404);
+    expect((await other.get("/api/notes/trash")).body.data).to.deep.equal([]);
+    expect((await other.post(`/api/notes/${id}/restore`)).status).to.equal(404);
+    expect((await other.delete(`/api/notes/${id}/permanent`)).status).to.equal(404);
+
+    await Note.collection.updateOne(
+      { _id: new mongoose.Types.ObjectId(id) },
+      { $set: { purgeAt: new Date(Date.now() + 23 * 60 * 60 * 1000) } }
+    );
+    expect((await owner.get("/api/notes/trash")).body.data[0].daysRemaining).to.equal(1);
+    const restored = await owner.post(`/api/notes/${id}/restore`);
+    expect(restored.status).to.equal(200);
+    expect(restored.body.data).to.include({ _id: id, deletedAt: null, purgeAt: null, pinned: true });
+    expect(restored.body.data.tags).to.deep.equal(["keep"]);
+    expect((await owner.get(`/api/notes/${id}`)).body.data.content).to.equal("<p>Body</p>");
+    expect((await owner.get("/api/tags")).body.data).to.deep.equal([{ tag: "keep", count: 1 }]);
+    expect((await owner.post(`/api/notes/${id}/restore`)).status).to.equal(404);
+    expect((await owner.delete(`/api/notes/${id}/permanent`)).status).to.equal(404);
+    expect((await owner.delete(`/api/notes/${id}`)).status).to.equal(200);
+    expect((await owner.delete(`/api/notes/${id}/permanent`)).status).to.equal(200);
+    expect(await Note.findById(id)).to.equal(null);
+    expect((await owner.delete(`/api/notes/${id}/permanent`)).status).to.equal(404);
+  });
+
+  it("scopes bulk Trash operations to the caller and preserves active notes", async (): Promise<void> => {
+    const owner = request.agent(app);
+    const other = request.agent(app);
+    expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
+    expect((await other.post("/api/auth/register").send(otherCredentials)).status).to.equal(201);
+    const first = await owner.post("/api/notes").send({ title: "First", content: "" });
+    const second = await owner.post("/api/notes").send({ title: "Second", content: "" });
+    const active = await owner.post("/api/notes").send({ title: "Active", content: "" });
+    const foreign = await other.post("/api/notes").send({ title: "Foreign", content: "" });
+    for (const id of [first.body.data._id, second.body.data._id]) {
+      expect((await owner.delete(`/api/notes/${id}`)).status).to.equal(200);
+    }
+    expect((await other.delete(`/api/notes/${foreign.body.data._id}`)).status).to.equal(200);
+    const restored = await owner.post("/api/notes/trash/restore-all");
+    expect(restored.status).to.equal(200);
+    expect(restored.body.data).to.deep.equal({ restoredCount: 2 });
+    expect((await owner.get("/api/notes/trash")).body.data).to.deep.equal([]);
+    expect((await owner.get("/api/notes")).body.data).to.have.length(3);
+    expect((await other.get("/api/notes/trash")).body.data).to.have.length(1);
+    expect((await owner.post("/api/notes/trash/restore-all")).body.data).to.deep.equal({ restoredCount: 0 });
+
+    expect((await owner.delete(`/api/notes/${first.body.data._id}`)).status).to.equal(200);
+    expect((await owner.delete(`/api/notes/${second.body.data._id}`)).status).to.equal(200);
+    const emptied = await owner.delete("/api/notes/trash");
+    expect(emptied.status).to.equal(200);
+    expect(emptied.body.data).to.deep.equal({ deletedCount: 2 });
+    expect((await owner.delete("/api/notes/trash")).body.data).to.deep.equal({ deletedCount: 0 });
+    expect((await owner.get(`/api/notes/${active.body.data._id}`)).status).to.equal(200);
+    expect((await other.get("/api/notes/trash")).body.data).to.have.length(1);
+    expect((await other.post(`/api/notes/${foreign.body.data._id}/restore`)).status).to.equal(200);
+  });
+
+  it("creates the Trash TTL index and rejects invalid IDs and untrusted mutations", async (): Promise<void> => {
+    const indexes = await Note.collection.indexes();
+    expect(indexes.some((index) => index.key.purgeAt === 1 && index.expireAfterSeconds === 0)).to.equal(true);
+    const owner = request.agent(app);
+    expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
+    expect((await owner.post("/api/notes/not-an-id/restore")).status).to.equal(404);
+    expect((await owner.delete("/api/notes/not-an-id/permanent")).status).to.equal(404);
+    const created = await owner.post("/api/notes").send({ title: "Blocked", content: "" });
+    const id: string = created.body.data._id;
+    expect((await owner.delete(`/api/notes/${id}`)).status).to.equal(200);
+    const origin = "https://example.invalid";
+    expect((await owner.post(`/api/notes/${id}/restore`).set("Origin", origin)).status).to.equal(403);
+    expect((await owner.delete(`/api/notes/${id}/permanent`).set("Origin", origin)).status).to.equal(403);
+    expect((await owner.post("/api/notes/trash/restore-all").set("Origin", origin)).status).to.equal(403);
+    expect((await owner.delete("/api/notes/trash").set("Origin", origin)).status).to.equal(403);
+    expect((await owner.get("/api/notes/trash")).body.data).to.have.length(1);
   });
 
   it("enforces visible text and raw HTML limits separately on create and update", async (): Promise<void> => {

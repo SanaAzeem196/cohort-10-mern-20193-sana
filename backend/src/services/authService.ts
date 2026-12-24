@@ -1,13 +1,25 @@
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
-import { User } from "../models/User.ts";
+import { User, type IUser } from "../models/User.ts";
 import { createDefaultCategories, ensureDefaultCategories } from "./categoryService.ts";
 import type { AuthUser } from "../types/auth.ts";
 import { AppError } from "../utils/AppError.ts";
 import type { LoginInput, RegisterInput } from "../validation/authSchemas.ts";
 
-function publicUser(user: { _id: mongoose.Types.ObjectId; name: string; email: string }): AuthUser {
-  return { id: user._id.toString(), name: user.name, email: user.email };
+export function publicUser(user: IUser & { _id: mongoose.Types.ObjectId }): AuthUser {
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email,
+    phone: user.phone ?? "",
+    location: user.location ?? "",
+    avatar: user.avatar ?? null,
+    createdAt: user.createdAt,
+    settings: {
+      autosave: user.settings?.autosave ?? false,
+      defaultCategory: user.settings?.defaultCategory?.toString() ?? null
+    }
+  };
 }
 
 export async function registerUser(input: RegisterInput): Promise<AuthUser> {

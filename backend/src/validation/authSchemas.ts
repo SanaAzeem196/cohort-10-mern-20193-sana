@@ -2,7 +2,7 @@ import { Buffer } from "node:buffer";
 import { z } from "zod";
 
 const emailSchema = z.string().trim().toLowerCase().max(254).email();
-const passwordSchema = z.string().min(8).refine(
+export const passwordSchema = z.string().min(8).refine(
   (password: string): boolean => Buffer.byteLength(password, "utf8") <= 72,
   { message: "Password must not exceed 72 bytes" }
 );

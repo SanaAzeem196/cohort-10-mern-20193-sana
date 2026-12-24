@@ -223,7 +223,8 @@ describe("Authentication endpoints", function (this: Mocha.Suite): void {
 
   it("returns public users from the service and excludes passwords from default database queries", async (): Promise<void> => {
     const registered = await registerUser({ name: "Example", ...credentials, acceptTerms: true });
-    expect(registered).to.have.keys("id", "name", "email");
+    expect(registered).to.have.keys("id", "name", "email", "phone", "location", "avatar", "createdAt", "settings");
+    expect(registered).not.to.have.property("password");
     const found = await User.findById(registered.id);
     if (!found) {
       throw new Error("Registered user was not persisted");

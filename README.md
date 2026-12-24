@@ -135,3 +135,26 @@ asynchronous and may happen later than the exact expiration time. Until MongoDB
 removes an expired note, it remains in Trash with zero days remaining and can
 still be restored. Creating the TTL index also applies to any existing documents
 with a `purgeAt` date.
+
+### Profile and settings API
+
+`GET /api/auth/me` includes `phone`, `location`, `avatar`, `createdAt`, and
+`settings: { autosave, defaultCategory }` alongside the existing user details.
+Older accounts default to empty phone and location, no avatar or default category,
+and autosave off. Registration and login return the same profile shape.
+
+`PUT /api/users/me` updates any supplied `name` (1–100 characters), `phone`
+(up to 30), `location` (up to 100), or `settings` fields. `autosave` is a
+boolean and `defaultCategory` is an owned category ID or null. Email is
+read-only; an unavailable or another user's category returns 404.
+`GET /api/users/me/stats` returns `totalNotes` and `pinnedNotes` for active
+notes, `categories`, the number of distinct active `tags`, and `trashNotes`.
+
+`PUT /api/users/me/password` takes `currentPassword` and `newPassword`; both
+follow the existing 8-character minimum and 72-byte bcrypt limit. Password
+changes are rate limited and existing sessions remain active.
+`PUT /api/users/me/avatar` accepts `{ "dataUrl": "..." }`; canonical base64
+JPEG, PNG, and WebP data URLs are limited to 150 KiB decoded and checked for
+matching file signatures. `DELETE /api/users/me/avatar` removes the image.
+Profile and avatar updates return the updated public profile; password updates
+return a message. All these endpoints require authentication.

@@ -25,6 +25,16 @@ const categorySchema = z.object({ _id: z.string().min(1), name: z.string(), colo
 const tagSchema = z.object({ tag: z.string(), count: z.number().int().nonnegative() });
 const categoriesResponseSchema = z.object({ success: z.literal(true), data: z.array(categorySchema) });
 const tagsResponseSchema = z.object({ success: z.literal(true), data: z.array(tagSchema) });
+const notificationsResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    notifications: z.array(z.object({
+      id: z.string().min(1), title: z.string().min(1), daysRemaining: z.number().int().min(0).max(3)
+    })),
+    count: z.number().int().nonnegative()
+  }).refine((data) => data.count === data.notifications.length &&
+    new Set(data.notifications.map((item) => item.id)).size === data.count)
+});
 const trashNoteSchema = noteSchema.extend({
   deletedAt: z.string().datetime({ offset: true }),
   purgeAt: z.string().datetime({ offset: true }),
@@ -40,6 +50,7 @@ const emptyTrashResponseSchema = z.object({
 
 export type Category = z.infer<typeof categorySchema>;
 export type TagCount = z.infer<typeof tagSchema>;
+export type Notifications = z.infer<typeof notificationsResponseSchema>["data"];
 export type TrashNote = z.infer<typeof trashNoteSchema>;
 export type NoteSort = "updated_desc" | "updated_asc" | "created_desc" | "title_asc";
 export interface NotesQuery {
@@ -199,6 +210,19 @@ export async function listTags(): Promise<TagCount[]> {
     return result.data.data;
   } catch (error: unknown) {
     throw toNoteError(error);
+  }
+}
+
+export async function listNotifications(): Promise<Notifications> {
+  try {
+    const response = await api.get<unknown>("/notifications");
+    const result = notificationsResponseSchema.safeParse(response.data);
+    if (!result.success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return result.data.data;
+  } catch (error: unknown) {
+    throw toTrashError(error, "Could not load notifications. Please try again.");
   }
 }
 

@@ -1,7 +1,7 @@
 import axios, { AxiosError } from "axios";
 import type { AxiosAdapter, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import {
-  createCategory, emptyTrash, listCategories, listNotes, listNotesPage, listTags, listTrash,
+  createCategory, emptyTrash, listCategories, listNotes, listNotesPage, listNotifications, listTags, listTrash,
   permanentlyDeleteNote, restoreAllNotes, restoreNote, setNotePinned
 } from "../src/services/noteService";
 
@@ -181,4 +181,29 @@ test("reports Trash network and session errors without exposing response details
     });
   });
   await expect(listTrash()).rejects.toThrow("Your session has expired. Please sign in again.");
+});
+
+test("loads and validates the notification count and item data", async (): Promise<void> => {
+  const data = { notifications: [{ id: "note-1", title: "Draft", daysRemaining: 2 }], count: 1 };
+  mockAdapter.mockImplementation(async (config) => response(config, { success: true, data }));
+  await expect(listNotifications()).resolves.toEqual(data);
+  expect(mockAdapter.mock.calls[0]?.[0].url).toBe("/notifications");
+  expect(mockAdapter.mock.calls[0]?.[0].withCredentials).toBe(true);
+  for (const invalid of [
+    { ...data, count: 0 },
+    { ...data, notifications: [{ ...data.notifications[0], daysRemaining: 4 }] },
+    { notifications: [data.notifications[0], data.notifications[0]], count: 2 }
+  ]) {
+    mockAdapter.mockImplementation(async (config) => response(config, { success: true, data: invalid }));
+    await expect(listNotifications()).rejects.toThrow("invalid response");
+  }
+});
+
+test("reports notification server errors without exposing server details", async (): Promise<void> => {
+  mockAdapter.mockImplementation(async (config) => {
+    throw new AxiosError("Internal response details", "ERR_BAD_RESPONSE", config, undefined, {
+      ...response(config, { message: "private details" }), status: 500
+    });
+  });
+  await expect(listNotifications()).rejects.toThrow("Could not load notifications. Please try again.");
 });

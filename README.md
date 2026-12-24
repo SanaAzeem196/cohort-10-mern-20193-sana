@@ -176,3 +176,6 @@ three days later, inclusive. Items are ordered by earliest purge time and then
 ID; days remaining are rounded up. Notes past their purge time are excluded,
 even if asynchronous TTL deletion has not removed them yet. Notifications
 are derived on each request; there is no read state or notification collection.
+The top-bar bell opens a panel with restore actions. Its count refreshes when the
+workspace opens, when the panel opens, and after Trash changes in that workspace;
+it does not update in real time across browser tabs.

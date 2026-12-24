@@ -4,6 +4,7 @@ import { ChevronDown, Plus, Search } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ViewToggle } from "../ViewToggle";
+import { Notifications } from "../Notifications";
 
 export function TopBar(): ReactElement {
   const navigate = useNavigate();
@@ -34,6 +35,7 @@ export function TopBar(): ReactElement {
         <input aria-label="Search notes" placeholder="search by title, content, tags" maxLength={100}
           value={search} onChange={(event): void => setSearch(event.target.value)} />
       </label>
+      <Notifications />
       <ViewToggle value={view} onChange={setView} />
       <div className="top-bar__create">
         <button type="button" className="top-bar__new-note" onClick={(): void => { void navigate("/notes/new"); }}>

@@ -9,6 +9,7 @@ import { ProfileSettings } from "../components/ProfileSettings";
 import { TextField } from "../components/TextField";
 import { Toast } from "../components/Toast";
 import { useAuth } from "../context/AuthContext";
+import { useWorkspace } from "../context/WorkspaceContext";
 import { ProfileServiceError, updateProfile } from "../services/profileService";
 import type { AuthUser } from "../types/auth";
 
@@ -59,6 +60,7 @@ function ProfileForm({ user, notify }: { user: AuthUser; notify: (message: strin
 
 export function ProfilePage(): ReactElement {
   const { state } = useAuth();
+  const { notesRevision } = useWorkspace();
   const [notice, setNotice] = useState("");
   if (state.status !== "ready" || !state.user) throw new Error("Profile requires an authenticated user");
   const user = state.user;
@@ -78,7 +80,7 @@ export function ProfilePage(): ReactElement {
           <ProfileForm user={user} notify={setNotice} />
         </Card>
         <Card className="profile-details" withLeafCorners={false}>
-          <NoteStats />
+          <NoteStats revision={notesRevision} />
           <ProfileSettings user={user} notify={setNotice} />
           <ChangePassword notify={setNotice} />
         </Card>

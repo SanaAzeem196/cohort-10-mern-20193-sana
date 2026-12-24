@@ -12,6 +12,7 @@ jest.mock("../src/services/authService", () => ({
 }));
 jest.mock("../src/services/noteService", () => ({
   NoteServiceError: class NoteServiceError extends Error {},
+  listNotifications: (): Promise<object> => Promise.resolve({ notifications: [], count: 0 }),
   listNotesPage: jest.fn(), listCategories: jest.fn(), listTags: jest.fn()
 }));
 jest.mock("../src/services/profileService", () => ({

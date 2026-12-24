@@ -37,6 +37,9 @@ test("an expired session redirects to login when the user signs out", async (): 
     if (config.url === "/categories" || config.url === "/tags") {
       return response(config, { success: true, data: [] });
     }
+    if (config.url === "/notifications") {
+      return response(config, { success: true, data: { notifications: [], count: 0 } });
+    }
     if (config.url === "/users/me/stats") {
       return response(config, { success: true, data: { totalNotes: 0, pinnedNotes: 0, categories: 0, tags: 0, trashNotes: 0 } });
     }

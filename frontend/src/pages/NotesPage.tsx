@@ -20,7 +20,7 @@ interface NotesPageProps {
 
 export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
   const { state } = useAuth();
-  const { categories, categoriesError, refreshCategories, view, refreshTags } = useWorkspace();
+  const { categories, categoriesError, refreshCategories, view, refreshTags, refreshTrash, notesRevision } = useWorkspace();
   const navigate = useNavigate();
   const location = useLocation();
   const [notice, setNotice] = useState<string>(() => {
@@ -86,7 +86,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
       }
     );
     return (): void => { active = false; };
-  }, [q, category, tag, pinned, sort, page, dashboard, revision]);
+  }, [q, category, tag, pinned, sort, page, dashboard, revision, notesRevision]);
 
   function filter(key: string, value: string): void {
     const next = new URLSearchParams(dashboard ? "" : params);
@@ -104,6 +104,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
         setDeleteTarget(null);
         setNotice("Note moved to Trash");
         refreshTags();
+        refreshTrash();
       } else {
         await setNotePinned(note._id, !note.pinned);
       }
@@ -126,7 +127,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
     <section className="notes-page">
       {notice && <Toast message={notice} onClose={(): void => setNotice("")} />}
       {dashboard && <h1>Welcome, {state.user.name.trim().split(/\s+/)[0]}</h1>}
-      {dashboard && <NoteStats compact revision={revision} />}
+      {dashboard && <NoteStats compact revision={revision + notesRevision} />}
       {dashboard && <h2 className="notes-page__subtitle">Recently edited</h2>}
       {!dashboard && <h1 className="visually-hidden">{pinned ? "Pinned Notes" : "My Notes"}</h1>}
       <Card className="notes-panel">

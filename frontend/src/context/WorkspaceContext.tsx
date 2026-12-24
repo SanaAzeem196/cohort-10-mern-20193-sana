@@ -13,6 +13,10 @@ interface WorkspaceContextValue {
   tagsError: string;
   refreshCategories: () => void;
   refreshTags: () => void;
+  trashRevision: number;
+  refreshTrash: () => void;
+  notesRevision: number;
+  refreshNotes: () => void;
   view: NoteViewMode;
   setView: (view: NoteViewMode) => void;
 }
@@ -28,11 +32,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): ReactE
   const [tagsError, setTagsError] = useState("");
   const [categoryRevision, setCategoryRevision] = useState(0);
   const [tagRevision, setTagRevision] = useState(0);
+  const [trashRevision, setTrashRevision] = useState(0);
+  const [notesRevision, setNotesRevision] = useState(0);
   const [storageError, setStorageError] = useState("");
   const [view, setViewState] = useState<NoteViewMode>("grid");
 
   const refreshCategories = useCallback((): void => setCategoryRevision((value) => value + 1), []);
   const refreshTags = useCallback((): void => setTagRevision((value) => value + 1), []);
+  const refreshTrash = useCallback((): void => setTrashRevision((value) => value + 1), []);
+  const refreshNotes = useCallback((): void => setNotesRevision((value) => value + 1), []);
 
   useEffect((): void => {
     try {
@@ -87,7 +95,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): ReactE
   return (
     <WorkspaceContext.Provider value={{
       categories, tags, categoriesLoading, tagsLoading, categoriesError, tagsError,
-      refreshCategories, refreshTags, view, setView
+      refreshCategories, refreshTags, trashRevision, refreshTrash, notesRevision, refreshNotes, view, setView
     }}>
       {storageError && <p className="error" role="alert">{storageError}</p>}
       {children}

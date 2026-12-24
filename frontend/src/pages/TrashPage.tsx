@@ -14,7 +14,7 @@ import type { TrashNote } from "../services/noteService";
 type Confirmation = { kind: "delete"; note: TrashNote } | { kind: "empty" | "restore-all" };
 
 export function TrashPage(): ReactElement {
-  const { view, refreshTags } = useWorkspace();
+  const { view, refreshTags, trashRevision, refreshTrash } = useWorkspace();
   const [notes, setNotes] = useState<TrashNote[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -39,7 +39,7 @@ export function TrashPage(): ReactElement {
       }
     );
     return (): void => { active = false; };
-  }, [revision]);
+  }, [revision, trashRevision]);
 
   async function performAction(action: Confirmation | { kind: "restore"; note: TrashNote }): Promise<void> {
     if (busy) { return; }
@@ -64,7 +64,7 @@ export function TrashPage(): ReactElement {
         setNotice(count === 0 ? "Trash was already empty" : "Trash emptied");
       }
       setConfirmation(null);
-      setRevision((value) => value + 1);
+      refreshTrash();
     } catch (error: unknown) {
       const message = error instanceof NoteServiceError ? error.message : "Could not update Trash. Please try again.";
       if (action.kind === "restore") { setActionError(message); } else { setDialogError(message); }

@@ -1,0 +1,79 @@
+import { useEffect, useRef } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { X } from "lucide-react";
+
+interface ModalProps {
+  open: boolean;
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  footer?: ReactNode;
+}
+
+export function Modal({ open, title, children, onClose, footer }: ModalProps): ReactElement | null {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect((): (() => void) | undefined => {
+    if (!open) {
+      return;
+    }
+    const previous = document.activeElement;
+    dialogRef.current?.focus();
+    function handleKey(event: KeyboardEvent): void {
+      if (event.key === "Escape") {
+        onClose();
+      }
+      if (event.key !== "Tab" || !dialogRef.current) {
+        return;
+      }
+      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable.item(0);
+      const last = focusable.item(focusable.length - 1);
+      if (!first || !last) {
+        event.preventDefault();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", handleKey);
+    return (): void => {
+      document.removeEventListener("keydown", handleKey);
+      if (previous instanceof HTMLElement) {
+        previous.focus();
+      }
+    };
+  }, [open, onClose]);
+
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event): void => {
+      if (event.target === event.currentTarget) {
+        onClose();
+      }
+    }}>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+        <button type="button" className="modal__close" aria-label="Close" onClick={onClose}>
+          <X size={18} />
+        </button>
+        <h2>{title}</h2>
+        <div className="modal__body">{children}</div>
+        {footer && <div className="modal__footer">{footer}</div>}
+      </div>
+    </div>
+  );
+}

@@ -13,6 +13,9 @@ jest.mock("../src/services/authService", () => ({
 jest.mock("../src/services/noteService", () => ({
   NoteServiceError: class NoteServiceError extends Error {},
   listNotes: jest.fn(),
+  listNotesPage: jest.fn(),
+  listCategories: jest.fn(),
+  listTags: jest.fn(),
   getNote: jest.fn(),
   deleteNote: jest.fn()
 }));
@@ -28,12 +31,15 @@ beforeEach((): void => {
   window.history.replaceState({}, "", "/");
   jest.mocked(authService.getCurrentUser).mockResolvedValue(user);
   jest.mocked(noteService.listNotes).mockResolvedValue([]);
+  jest.mocked(noteService.listNotesPage).mockResolvedValue({ notes: [], total: 0 });
+  jest.mocked(noteService.listCategories).mockResolvedValue([]);
+  jest.mocked(noteService.listTags).mockResolvedValue([]);
   jest.mocked(noteService.getNote).mockResolvedValue(note);
 });
 
 test("drawer opens and closes with Escape, returning focus to its trigger", async (): Promise<void> => {
   render(<App />);
-  await screen.findByRole("heading", { name: "Welcome, Example" });
+  await screen.findByRole("heading", { name: "My Notes" });
   expect(screen.getAllByRole("main")).toHaveLength(1);
   expect(screen.getAllByRole("link", { current: "page" })).toHaveLength(1);
   const trigger = screen.getByRole("button", { name: "Open navigation", hidden: true });
@@ -59,11 +65,11 @@ test("sidebar logout errors are visible and a retry can sign out", async (): Pro
     .mockRejectedValueOnce(new authService.AuthServiceError("Cannot reach the server."))
     .mockResolvedValueOnce();
   render(<App />);
-  await screen.findByRole("heading", { name: "Welcome, Example" });
+  await screen.findByRole("heading", { name: "My Notes" });
   const navigation = screen.getByRole("complementary", { name: "Primary navigation", hidden: true });
   fireEvent.click(within(navigation).getByRole("button", { name: "Log Out", hidden: true }));
   expect(await within(navigation).findByRole("alert")).toHaveTextContent("Cannot reach the server.");
-  expect(screen.getByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   fireEvent.click(within(navigation).getByRole("button", { name: "Log Out", hidden: true }));
   expect(await screen.findByRole("heading", { name: "Your notes missed you" })).toBeInTheDocument();
 });
@@ -81,7 +87,7 @@ test("legacy note routes redirect to the editor without losing the note", async 
 test("static trash route is not treated as a note ID before Trash exists", async (): Promise<void> => {
   window.history.replaceState({}, "", "/notes/trash");
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/notes");
   expect(noteService.getNote).not.toHaveBeenCalled();
 });

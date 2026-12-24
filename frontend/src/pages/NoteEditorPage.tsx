@@ -6,12 +6,14 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { createNote, getNote, updateNote, NoteServiceError } from "../services/noteService";
 
 export function NoteEditorPage(): ReactElement {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const category = new URLSearchParams(location.search).get("category");
   const [title, setTitle] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(Boolean(id));
@@ -76,7 +78,7 @@ export function NoteEditorPage(): ReactElement {
       if (id) {
         await updateNote(id, { title: trimmedTitle, content });
       } else {
-        await createNote({ title: trimmedTitle, content });
+        await createNote({ title: trimmedTitle, content, ...(category ? { category } : {}) });
       }
       navigate("/notes", { replace: true });
     } catch (caught: unknown) {

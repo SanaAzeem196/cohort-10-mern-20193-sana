@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { FileText, LogOut, Menu, Plus, UserRound, X } from "lucide-react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { FileText, Home, LogOut, Menu, Pin, Plus, Tag, UserRound, X } from "lucide-react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import type { AuthUser } from "../../types/auth";
 import { APP_NAME, APP_TAGLINE } from "../../constants";
 import { Avatar } from "../Avatar";
 import { LaurelLogo } from "../LaurelLogo";
 import { LeafSprig } from "../LeafSprig";
 import { AuthServiceError } from "../../services/authService";
+import { useWorkspace } from "../../context/WorkspaceContext";
 
 interface SidebarProps {
   user: AuthUser;
@@ -21,6 +22,9 @@ export function Sidebar({ user, onLogout }: SidebarProps): ReactElement {
   const menuRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
+  const location = useLocation();
+  const { tags, tagsLoading, tagsError, refreshTags } = useWorkspace();
+  const pinned = location.pathname === "/notes" && new URLSearchParams(location.search).get("pinned") === "true";
 
   useEffect((): (() => void) | undefined => {
     if (!open) {
@@ -101,10 +105,34 @@ export function Sidebar({ user, onLogout }: SidebarProps): ReactElement {
         <nav className="sidebar__nav">
           <section>
             <h2>My workspace</h2>
-            <NavLink to="/notes" end onClick={closeDrawer}>
+            <NavLink to="/dashboard" onClick={closeDrawer}>
+              <Home size={18} />
+              Dashboard
+            </NavLink>
+            <NavLink to="/notes" end className={({ isActive }): string => pinned ? "sidebar__inactive" : isActive ? "active" : ""} onClick={closeDrawer}
+              aria-current={pinned ? false : "page"}>
               <FileText size={18} />
               My Notes
             </NavLink>
+            <a href="/notes?pinned=true" className={pinned ? "active" : ""} aria-current={pinned ? "page" : undefined}
+              onClick={(event): void => { event.preventDefault(); closeDrawer(); navigate("/notes?pinned=true"); }}>
+              <Pin size={18} /> Pinned Notes
+            </a>
+          </section>
+          <section>
+            <h2>Tags &amp; tools</h2>
+            <details className="sidebar__tags">
+              <summary><Tag size={18} /> <span>Tags {tags.length > 0 && `(${tags.slice(0, 3).map((tag) => `#${tag.tag}`).join(", ")})`}</span></summary>
+              {tagsLoading && <p role="status">Loading tags...</p>}
+              {tagsError && <p className="error" role="alert">{tagsError} <button type="button" onClick={refreshTags}>Retry</button></p>}
+              {!tagsLoading && !tagsError && tags.length === 0 && <p>No tags yet.</p>}
+              {tags.map((tag) => (
+                <button key={tag.tag} type="button" onClick={(): void => {
+                  closeDrawer();
+                  navigate(`/notes?tag=${encodeURIComponent(tag.tag)}`);
+                }}>#{tag.tag} ({tag.count})</button>
+              ))}
+            </details>
           </section>
           <section>
             <h2>My account</h2>

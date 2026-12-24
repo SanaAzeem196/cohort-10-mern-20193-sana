@@ -1,5 +1,10 @@
 import mongoose, { type ClientSession } from "mongoose";
 import { Category, CATEGORY_COLORS } from "../models/Category.ts";
+import type { ICategory } from "../models/Category.ts";
+import type { HydratedDocument } from "mongoose";
+import type { CreateCategoryInput } from "../validation/categorySchemas.ts";
+import { AppError } from "../utils/AppError.ts";
+import { ownerObjectId } from "../utils/objectIds.ts";
 
 const defaultCategories = [
   { name: "Personal", color: CATEGORY_COLORS[0] },
@@ -16,6 +21,7 @@ export async function ensureDefaultCategories(user: mongoose.Types.ObjectId): Pr
   if (await Category.exists({ user })) {
     return;
   }
+
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async (): Promise<void> => {
@@ -26,4 +32,33 @@ export async function ensureDefaultCategories(user: mongoose.Types.ObjectId): Pr
   } finally {
     await session.endSession();
   }
+}
+
+export async function listCategories(ownerId: string): Promise<HydratedDocument<ICategory>[]> {
+  return Category.find({ user: ownerObjectId(ownerId) }).sort({ name: 1 }).collation({ locale: "en", strength: 2 });
+}
+
+export async function createCategory(ownerId: string, input: CreateCategoryInput): Promise<HydratedDocument<ICategory>> {
+  try {
+    return await Category.create({ user: ownerObjectId(ownerId), ...input });
+  } catch (error: unknown) {
+    if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000 && error.keyPattern?.user && error.keyPattern?.name) {
+      throw new AppError("Category name already exists", 409, "CATEGORY_NAME_IN_USE");
+    }
+    throw error;
+  }
+}
+
+export async function ownedCategoryId(
+  user: mongoose.Types.ObjectId,
+  category: string | null
+): Promise<mongoose.Types.ObjectId | null> {
+  if (category === null) {
+    return null;
+  }
+  const id = new mongoose.Types.ObjectId(category);
+  if (!(await Category.exists({ _id: id, user }))) {
+    throw new AppError("Category not found", 404, "CATEGORY_NOT_FOUND");
+  }
+  return id;
 }

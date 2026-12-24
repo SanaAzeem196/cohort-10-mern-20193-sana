@@ -21,7 +21,11 @@ export const NOTE_VISIBLE_TEXT_MAX_LENGTH = 50_000;
 const noteSchema = new Schema<INote>(
   {
     title: { type: String, required: true, trim: true, maxlength: NOTE_TITLE_MAX_LENGTH },
-    content: { type: String, required: true },
+    content: {
+      type: String,
+      default: "",
+      validate: { validator: (content: unknown): boolean => typeof content === "string", message: "Content must be text" }
+    },
     contentText: { type: String, default: "" },
     pinned: { type: Boolean, default: false },
     category: { type: Schema.Types.ObjectId, ref: "Category", default: null },

@@ -6,6 +6,8 @@ import type { AuthConfig } from "./config/auth.ts";
 import { errorHandler } from "./middleware/errorHandler.ts";
 import { createAuthRouter } from "./routes/authRoutes.ts";
 import { createNoteRouter } from "./routes/noteRoutes.ts";
+import { createCategoryRouter } from "./routes/categoryRoutes.ts";
+import { createTagRouter } from "./routes/tagRoutes.ts";
 import { AppError } from "./utils/AppError.ts";
 
 export function createApp(clientOrigin: string, authConfig: AuthConfig): express.Express {
@@ -22,6 +24,8 @@ export function createApp(clientOrigin: string, authConfig: AuthConfig): express
 
   app.use("/api/auth", createAuthRouter(authConfig, clientOrigin));
   app.use("/api/notes", createNoteRouter(authConfig, clientOrigin));
+  app.use("/api/categories", createCategoryRouter(authConfig, clientOrigin));
+  app.use("/api/tags", createTagRouter(authConfig));
 
   app.use((_req, _res, next): void => {
     next(new AppError("Route not found", 404, "NOT_FOUND"));

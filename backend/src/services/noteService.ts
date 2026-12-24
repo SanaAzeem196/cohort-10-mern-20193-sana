@@ -1,8 +1,11 @@
-import mongoose, { type HydratedDocument } from "mongoose";
+import type { QueryFilter, HydratedDocument } from "mongoose";
 import { Note, NOTE_VISIBLE_TEXT_MAX_LENGTH, type INote } from "../models/Note.ts";
 import { extractNoteText, sanitizeNoteContent } from "../utils/noteSanitizer.ts";
 import { AppError } from "../utils/AppError.ts";
-import type { CreateNoteInput, UpdateNoteInput } from "../validation/noteSchemas.ts";
+import { logger } from "../utils/logger.ts";
+import { noteObjectId, ownerObjectId } from "../utils/objectIds.ts";
+import { ownedCategoryId } from "./categoryService.ts";
+import type { CreateNoteInput, ListNotesInput, UpdateNoteInput } from "../validation/noteSchemas.ts";
 
 export type NoteDocument = HydratedDocument<INote>;
 const characterSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -20,34 +23,62 @@ function prepareContent(input: string): { content: string; contentText: string }
   return { content, contentText };
 }
 
-function noteObjectId(value: string, code: "INVALID_NOTE_ID" | "INVALID_OWNER_ID"): mongoose.Types.ObjectId {
-  if (!mongoose.isObjectIdOrHexString(value)) {
-    throw new AppError(
-      code === "INVALID_NOTE_ID" ? "Note not found" : "Authentication required",
-      code === "INVALID_NOTE_ID" ? 404 : 401,
-      code
-    );
-  }
-  return new mongoose.Types.ObjectId(value);
-}
-
 export async function createNote(ownerId: string, input: CreateNoteInput): Promise<NoteDocument> {
-  const user = noteObjectId(ownerId, "INVALID_OWNER_ID");
-  return Note.create({
+  const user = ownerObjectId(ownerId);
+  const category = input.category === undefined ? undefined : await ownedCategoryId(user, input.category);
+  const note = await Note.create({
     title: input.title,
     ...prepareContent(input.content),
+    ...(category !== undefined ? { category } : {}),
+    ...(input.tags !== undefined ? { tags: input.tags } : {}),
+    ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
     user
   });
+  if (input.pinned !== undefined) {
+    logger.info({ pinned: input.pinned }, "Note pin updated");
+  }
+  return note;
 }
 
-export async function listNotes(ownerId: string): Promise<NoteDocument[]> {
-  const user = noteObjectId(ownerId, "INVALID_OWNER_ID");
-  return Note.find({ user }).sort({ updatedAt: -1 });
+export async function listNotes(
+  ownerId: string,
+  input: ListNotesInput
+): Promise<{ notes: NoteDocument[]; meta: { page: number; limit: number; total: number } }> {
+  const user = ownerObjectId(ownerId);
+  const filter: QueryFilter<INote> = { user, deletedAt: null };
+  if (input.category !== undefined) {
+    filter.category = input.category === "none" ? null : await ownedCategoryId(user, input.category);
+  }
+  if (input.tag !== undefined) {
+    filter.tags = input.tag;
+  }
+  if (input.pinned !== undefined) {
+    filter.pinned = input.pinned ? true : { $ne: true };
+  }
+  if (input.q) {
+    const search = new RegExp(input.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    filter.$or = [{ title: search }, { contentText: search }, { tags: search }];
+  }
+  const sorts = {
+    updated_desc: { updatedAt: -1, _id: -1 },
+    updated_asc: { updatedAt: 1, _id: 1 },
+    created_desc: { createdAt: -1, _id: -1 },
+    title_asc: { title: 1, _id: 1 }
+  } as const;
+  const query = Note.find(filter).sort(sorts[input.sort]).skip((input.page - 1) * input.limit).limit(input.limit);
+  const count = Note.countDocuments(filter);
+  if (input.sort === "title_asc") {
+    const collation = { locale: "en", strength: 2 };
+    query.collation(collation);
+    count.collation(collation);
+  }
+  const [notes, total] = await Promise.all([query, count]);
+  return { notes, meta: { page: input.page, limit: input.limit, total } };
 }
 
 export async function getNote(ownerId: string, noteId: string): Promise<NoteDocument> {
-  const user = noteObjectId(ownerId, "INVALID_OWNER_ID");
-  const id = noteObjectId(noteId, "INVALID_NOTE_ID");
+  const user = ownerObjectId(ownerId);
+  const id = noteObjectId(noteId);
   const note = await Note.findOne({ _id: id, user });
   if (!note) {
     throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
@@ -56,14 +87,23 @@ export async function getNote(ownerId: string, noteId: string): Promise<NoteDocu
 }
 
 export async function updateNote(ownerId: string, noteId: string, input: UpdateNoteInput): Promise<NoteDocument> {
-  const user = noteObjectId(ownerId, "INVALID_OWNER_ID");
-  const id = noteObjectId(noteId, "INVALID_NOTE_ID");
-  const update: Partial<Pick<INote, "title" | "content" | "contentText">> = {};
+  const user = ownerObjectId(ownerId);
+  const id = noteObjectId(noteId);
+  const update: Partial<Pick<INote, "title" | "content" | "contentText" | "category" | "tags" | "pinned">> = {};
   if (input.title !== undefined) {
     update.title = input.title;
   }
   if (input.content !== undefined) {
     Object.assign(update, prepareContent(input.content));
+  }
+  if (input.category !== undefined) {
+    update.category = await ownedCategoryId(user, input.category);
+  }
+  if (input.tags !== undefined) {
+    update.tags = input.tags;
+  }
+  if (input.pinned !== undefined) {
+    update.pinned = input.pinned;
   }
 
   const note = await Note.findOneAndUpdate(
@@ -74,14 +114,42 @@ export async function updateNote(ownerId: string, noteId: string, input: UpdateN
   if (!note) {
     throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
   }
+  if (input.pinned !== undefined) {
+    logger.info({ pinned: input.pinned }, "Note pin updated");
+  }
+  return note;
+}
+
+export async function pinNote(ownerId: string, noteId: string, pinned: boolean): Promise<NoteDocument> {
+  const note = await Note.findOneAndUpdate(
+    { _id: noteObjectId(noteId), user: ownerObjectId(ownerId), deletedAt: null },
+    { $set: { pinned } },
+    { returnDocument: "after", runValidators: true }
+  );
+  if (!note) {
+    throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
+  }
+  logger.info({ pinned }, "Note pin updated");
   return note;
 }
 
 export async function deleteNote(ownerId: string, noteId: string): Promise<void> {
-  const user = noteObjectId(ownerId, "INVALID_OWNER_ID");
-  const id = noteObjectId(noteId, "INVALID_NOTE_ID");
+  const user = ownerObjectId(ownerId);
+  const id = noteObjectId(noteId);
   const note = await Note.findOneAndDelete({ _id: id, user });
   if (!note) {
     throw new AppError("Note not found", 404, "NOTE_NOT_FOUND");
   }
+
+}
+
+export async function listTags(ownerId: string): Promise<{ tag: string; count: number }[]> {
+  return Note.aggregate<{ tag: string; count: number }>([
+    { $match: { user: ownerObjectId(ownerId), deletedAt: null } },
+    { $unwind: "$tags" },
+    { $group: { _id: { note: "$_id", tag: "$tags" } } },
+    { $group: { _id: "$_id.tag", count: { $sum: 1 } } },
+    { $project: { _id: 0, tag: "$_id", count: 1 } },
+    { $sort: { tag: 1 } }
+  ]);
 }

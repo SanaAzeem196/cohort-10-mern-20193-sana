@@ -58,8 +58,11 @@ The backend also waits for the User email and Category uniqueness indexes before
 Registration creates Personal, Work, Ideas, and Study categories atomically with the
 account. Existing users with no categories get them on successful login or their next
 authenticated request. MongoDB Atlas must support transactions.
-The frontend supports signup, login, session restoration, and logout. Its
-authenticated dashboard is a placeholder until Notes management is implemented.
+The frontend supports signup, login, session restoration, logout, and notes
+management. `/` redirects to `/notes`; `/dashboard` shows recently edited notes.
+My Notes supports search, category and tag filters, pinning, sorting, pagination,
+and remembered grid/list views. The New Note menu can preselect a category.
+Until Trash is implemented, deleting a note permanently removes it.
 
 Run `npm test` and `npm run build` in each package. Backend tests refuse to run
 without both database settings or when their database names match. Authentication
@@ -68,9 +71,8 @@ and their associated notes and categories they create; they never use the develo
 
 ## Notes compatibility and backfill
 
-Note responses now include derived `contentText`, `pinned`, `category`, `tags`,
-`deletedAt`, and `purgeAt`. The existing note operations remain unchanged; category
-and filtering endpoints are added in a later stage. Raw HTML input is capped at
+Note content may be empty when a title is provided. Note responses include derived `contentText`, `pinned`, `category`, `tags`,
+`deletedAt`, and `purgeAt`. Raw HTML input is capped at
 300,000 UTF-16 code units, extracted sanitized text at 50,000 Unicode grapheme clusters,
 and JSON requests at 1 MB. Block boundaries and line breaks in extracted text count
 toward the text limit.
@@ -86,3 +88,27 @@ The command uses `MONGODB_URI` and fills only missing `contentText`, `pinned`, a
 `tags` fields without changing timestamps. It is safe to rerun. If notes change
 while the command runs, it reports skipped records and exits unsuccessfully; rerun
 it to process those records. It does not print note contents or database URIs.
+
+## Notes, categories, and tags API
+
+All endpoints below require authentication and operate only on the current user's data.
+`GET /api/notes` returns active notes with `meta: { page, limit, total }`. Optional query
+parameters are `q` (up to 100 trimmed characters), `category` (owned ID or `none`),
+`tag`, `pinned` (`true` or `false`), `sort` (`updated_desc`, `updated_asc`,
+`created_desc`, or `title_asc`), `page` (positive integer), and `limit` (1–100).
+The defaults are `updated_desc`, page 1, and limit 20. Search treats punctuation
+literally and matches titles, extracted text, and tags without regard to case.
+My Notes requests one page at a time; the Dashboard requests up to six recently
+updated notes.
+
+`POST /api/notes` and `PUT /api/notes/:id` accept optional `category` (an owned ID
+or null), `tags` (at most ten trimmed, lowercase, space-free strings of 1–30
+characters), and `pinned` (boolean). `PATCH /api/notes/:id/pin` accepts
+`{ "pinned": true }` or `{ "pinned": false }`. A category that is missing or belongs
+to another user returns 404.
+
+`GET /api/categories` lists categories; `POST /api/categories` accepts a trimmed
+1–30 character `name` and optional `color` from `#2C533E`, `#5A8367`, `#738E79`,
+or `#8B795D` (default `#2C533E`). Names are case-insensitively unique per user;
+duplicates return 409. `GET /api/tags` returns `{ tag, count }` items, counting
+each active note once per tag.

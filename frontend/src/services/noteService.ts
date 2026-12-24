@@ -6,7 +6,12 @@ import type { Note } from "../types/note";
 const api = axios.create({ baseURL: "/api", withCredentials: true, timeout: 10000 });
 const notesResponseSchema = z.object({
   success: z.literal(true),
-  data: z.array(noteSchema)
+  data: z.array(noteSchema),
+  meta: z.object({
+    page: z.number().int().positive(),
+    limit: z.number().int().positive().max(100),
+    total: z.number().int().nonnegative()
+  }).optional()
 });
 const noteResponseSchema = z.object({
   success: z.literal(true),
@@ -16,6 +21,27 @@ const messageResponseSchema = z.object({
   success: z.literal(true),
   data: z.object({ message: z.string() })
 });
+const categorySchema = z.object({ _id: z.string().min(1), name: z.string(), color: z.string() });
+const tagSchema = z.object({ tag: z.string(), count: z.number().int().nonnegative() });
+const categoriesResponseSchema = z.object({ success: z.literal(true), data: z.array(categorySchema) });
+const tagsResponseSchema = z.object({ success: z.literal(true), data: z.array(tagSchema) });
+
+export type Category = z.infer<typeof categorySchema>;
+export type TagCount = z.infer<typeof tagSchema>;
+export type NoteSort = "updated_desc" | "updated_asc" | "created_desc" | "title_asc";
+export interface NotesQuery {
+  q?: string;
+  category?: string;
+  tag?: string;
+  pinned?: boolean;
+  sort?: NoteSort;
+  page: number;
+  limit: number;
+}
+export interface NotesPage {
+  notes: Note[];
+  total: number;
+}
 
 export class NoteServiceError extends Error {
   public constructor(message: string) {
@@ -41,8 +67,94 @@ function toNoteError(error: unknown): NoteServiceError {
 
 export async function listNotes(): Promise<Note[]> {
   try {
-    const response = await api.get<unknown>("/notes");
+    const notes: Note[] = [];
+    const ids = new Set<string>();
+    let page = 1;
+    for (;;) {
+      const response = await api.get<unknown>("/notes", { params: { page, limit: 100 } });
+      const result = notesResponseSchema.safeParse(response.data);
+      if (!result.success) {
+        throw new NoteServiceError("The server returned an invalid response.");
+      }
+      const { data, meta } = result.data;
+      if (!meta) {
+        if (page !== 1) {
+          throw new NoteServiceError("The server returned an invalid response.");
+        }
+        return data;
+      }
+      if (meta.page !== page || meta.limit !== 100 || data.length > meta.limit) {
+        throw new NoteServiceError("The server returned an invalid response.");
+      }
+      const expectedCount = Math.min(meta.limit, Math.max(0, meta.total - (page - 1) * meta.limit));
+      if (data.length !== expectedCount) {
+        throw new NoteServiceError("Notes changed while loading. Please try again.");
+      }
+      for (const note of data) {
+        if (ids.has(note._id)) {
+          throw new NoteServiceError("Notes changed while loading. Please try again.");
+        }
+        ids.add(note._id);
+        notes.push(note);
+      }
+      if (page * meta.limit >= meta.total) {
+        if (notes.length !== meta.total) {
+          throw new NoteServiceError("Notes changed while loading. Please try again.");
+        }
+        return notes;
+      }
+      page += 1;
+    }
+  } catch (error: unknown) {
+    throw toNoteError(error);
+  }
+}
+
+export async function listNotesPage(query: NotesQuery): Promise<NotesPage> {
+  try {
+    const response = await api.get<unknown>("/notes", { params: query });
     const result = notesResponseSchema.safeParse(response.data);
+    if (!result.success || !result.data.meta ||
+        result.data.meta.page !== query.page || result.data.meta.limit !== query.limit ||
+        result.data.data.length > query.limit) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return { notes: result.data.data, total: result.data.meta.total };
+  } catch (error: unknown) {
+    throw toNoteError(error);
+  }
+}
+
+export async function listCategories(): Promise<Category[]> {
+  try {
+    const response = await api.get<unknown>("/categories");
+    const result = categoriesResponseSchema.safeParse(response.data);
+    if (!result.success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return result.data.data;
+  } catch (error: unknown) {
+    throw toNoteError(error);
+  }
+}
+
+export async function listTags(): Promise<TagCount[]> {
+  try {
+    const response = await api.get<unknown>("/tags");
+    const result = tagsResponseSchema.safeParse(response.data);
+    if (!result.success) {
+      throw new NoteServiceError("The server returned an invalid response.");
+    }
+    return result.data.data;
+  } catch (error: unknown) {
+    throw toNoteError(error);
+  }
+}
+
+export async function setNotePinned(noteId: string, pinned: boolean): Promise<Note> {
+  try {
+    const response = await api.patch<unknown>(`/notes/${encodeURIComponent(noteId)}/pin`, { pinned });
+    const result = noteResponseSchema.safeParse(response.data);
     if (!result.success) {
       throw new NoteServiceError("The server returned an invalid response.");
     }
@@ -65,7 +177,7 @@ export async function getNote(noteId: string): Promise<Note> {
   }
 }
 
-export async function createNote(input: { title: string; content: string }): Promise<Note> {
+export async function createNote(input: { title: string; content: string; category?: string }): Promise<Note> {
   try {
     const response = await api.post<unknown>("/notes", input);
     const result = noteResponseSchema.safeParse(response.data);

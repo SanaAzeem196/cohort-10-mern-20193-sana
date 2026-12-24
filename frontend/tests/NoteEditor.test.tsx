@@ -14,6 +14,9 @@ jest.mock("../src/services/authService", () => ({
 jest.mock("../src/services/noteService", () => ({
   NoteServiceError: class NoteServiceError extends Error {},
   listNotes: jest.fn(),
+  listNotesPage: jest.fn(),
+  listCategories: jest.fn(),
+  listTags: jest.fn(),
   getNote: jest.fn(),
   createNote: jest.fn(),
   updateNote: jest.fn(),
@@ -35,6 +38,9 @@ beforeEach((): void => {
   window.history.replaceState({}, "", "/");
   jest.mocked(authService.getCurrentUser).mockResolvedValue(user);
   jest.mocked(noteService.listNotes).mockResolvedValue([]);
+  jest.mocked(noteService.listNotesPage).mockResolvedValue({ notes: [], total: 0 });
+  jest.mocked(noteService.listCategories).mockResolvedValue([]);
+  jest.mocked(noteService.listTags).mockResolvedValue([]);
   jest.mocked(noteService.createNote).mockResolvedValue(note);
   jest.mocked(noteService.updateNote).mockResolvedValue(note);
   jest.mocked(noteService.getNote).mockResolvedValue(note);
@@ -51,10 +57,21 @@ test("creates a note and validates its title", async (): Promise<void> => {
 
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New note" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   expect(noteService.createNote).toHaveBeenCalledWith({
     title: "New note",
     content: "<p></p>"
+  });
+});
+
+test("saves the category selected when opening a new note", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/notes/new?category=category-1");
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Categorized note" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("heading", { name: "My Notes" });
+  expect(noteService.createNote).toHaveBeenCalledWith({
+    title: "Categorized note", content: "<p></p>", category: "category-1"
   });
 });
 
@@ -65,7 +82,7 @@ test("loads an existing note and cancels back to the dashboard", async (): Promi
   expect(await screen.findByDisplayValue("Existing note")).toBeInTheDocument();
   expect(noteService.getNote).toHaveBeenCalledWith("note-1");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
 });
 
 test("updates an existing note and returns to the dashboard", async (): Promise<void> => {
@@ -76,7 +93,7 @@ test("updates an existing note and returns to the dashboard", async (): Promise<
   fireEvent.change(title, { target: { value: "Updated note" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   expect(noteService.updateNote).toHaveBeenCalledWith("note-1", {
     title: "Updated note",
     content: "<p>Existing content</p>"

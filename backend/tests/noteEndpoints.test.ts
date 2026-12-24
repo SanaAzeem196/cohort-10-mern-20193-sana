@@ -19,7 +19,7 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
     rememberExpiresInSeconds: 2592000,
     secureCookies: false
   };
-  const app: Express = createApp("http://localhost:5173", config);
+  let app: Express;
   const ownerCredentials = {
     name: "Owner",
     email: `owner-${randomBytes(12).toString("hex")}@example.invalid`,
@@ -62,6 +62,7 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
 
   beforeEach(async (): Promise<void> => {
     await cleanupTestUsers();
+    app = createApp("http://localhost:5173", config);
     ownerId = "";
     otherId = "";
   });
@@ -85,6 +86,10 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
     expect((await request(app).get("/api/notes/not-an-id")).status).to.equal(401);
     expect((await request(app).put("/api/notes/not-an-id").send({ title: "Changed" })).status).to.equal(401);
     expect((await request(app).delete("/api/notes/not-an-id")).status).to.equal(401);
+    expect((await request(app).patch("/api/notes/not-an-id/pin").send({ pinned: true })).status).to.equal(401);
+    expect((await request(app).get("/api/categories")).status).to.equal(401);
+    expect((await request(app).post("/api/categories").send({ name: "New" })).status).to.equal(401);
+    expect((await request(app).get("/api/tags")).status).to.equal(401);
   });
 
   it("creates, lists, reads, updates, and deletes only the owner's notes", async (): Promise<void> => {
@@ -222,6 +227,220 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
     }
     expect(await backfillNotes([note._id])).to.deep.equal({ examined: 1, updated: 1, skipped: 0 });
     expect((await Note.collection.findOne({ _id: note._id }))?.contentText).to.equal("After");
+  });
+
+  it("scopes categories, note metadata, and pinning to the authenticated user", async (): Promise<void> => {
+    const owner = request.agent(app);
+    const other = request.agent(app);
+    expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
+    expect((await other.post("/api/auth/register").send(otherCredentials)).status).to.equal(201);
+    const created = await owner.post("/api/categories").send({ name: "  Project  " });
+    expect(created.status).to.equal(201);
+    expect(created.body.data).to.include({ name: "Project", color: "#2C533E" });
+    const categoryId: string = created.body.data._id;
+    expect((await owner.post("/api/categories").send({ name: "pROJECT" })).status).to.equal(409);
+    expect((await owner.post("/api/categories").send({ name: "Bad", color: "#000000" })).status).to.equal(400);
+    expect((await owner.post("/api/categories").set("Origin", "https://example.invalid").send({ name: "Blocked" })).status)
+      .to.equal(403);
+    const otherCategories = await other.get("/api/categories");
+    expect(otherCategories.status).to.equal(200);
+    expect(otherCategories.body.data.map((category: { _id: string }) => category._id)).not.to.include(categoryId);
+    expect((await other.post("/api/notes").send({
+      title: "Not allowed", content: "<p>Text</p>", category: categoryId
+    })).status).to.equal(404);
+    const note = await owner.post("/api/notes").send({
+      title: "Owner", content: "<p>Text</p>", category: categoryId, tags: ["  WORK  "], pinned: false
+    });
+    expect(note.status).to.equal(201);
+    expect(note.body.data.category).to.equal(categoryId);
+    expect(note.body.data.tags).to.deep.equal(["work"]);
+    const id: string = note.body.data._id;
+    expect((await other.patch(`/api/notes/${id}/pin`).send({ pinned: true })).status).to.equal(404);
+    expect((await owner.patch(`/api/notes/${id}/pin`).send({ pinned: "true" })).status).to.equal(400);
+    expect((await owner.patch(`/api/notes/${id}/pin`).set("Origin", "https://example.invalid").send({ pinned: true })).status)
+      .to.equal(403);
+    expect((await owner.patch(`/api/notes/${id}/pin`).send({ pinned: true })).body.data.pinned).to.equal(true);
+    expect((await owner.patch(`/api/notes/${id}/pin`).send({ pinned: false })).body.data.pinned).to.equal(false);
+    expect((await owner.put(`/api/notes/${id}`).send({ category: null, tags: ["  New  "] })).body.data)
+      .to.include({ category: null });
+    expect((await owner.get(`/api/notes/${id}`)).body.data.tags).to.deep.equal(["new"]);
+    expect((await owner.put(`/api/notes/${id}`).send({ tags: ["has spaces"] })).status).to.equal(400);
+  });
+
+  it("searches, filters, sorts, and paginates only active notes belonging to the caller", async (): Promise<void> => {
+    const owner = request.agent(app);
+    const other = request.agent(app);
+    const ownerRegistration = await owner.post("/api/auth/register").send(ownerCredentials);
+    expect(ownerRegistration.status).to.equal(201);
+    expect((await other.post("/api/auth/register").send(otherCredentials)).status).to.equal(201);
+    const category = await owner.post("/api/categories").send({ name: "Projects" });
+    const categoryId: string = category.body.data._id;
+    const otherCategory = (await other.get("/api/categories")).body.data[0]._id;
+    const alpha = await owner.post("/api/notes").send({
+      title: "alpha.+", content: "<p>Red</p>", category: categoryId, tags: ["work", "shared", "work"], pinned: true
+    });
+    const beta = await owner.post("/api/notes").send({
+      title: "beta", content: "<p>Find me</p>", tags: ["shared"]
+    });
+    expect(alpha.status).to.equal(201);
+    expect(beta.status).to.equal(201);
+    const gamma = await owner.post("/api/notes").send({
+      title: "gamma", content: "<p>Green</p>", category: categoryId, tags: ["another"]
+    });
+    expect(gamma.status).to.equal(201);
+    for (const [id, createdAt, updatedAt] of [
+      [alpha.body.data._id, "2020-01-02", "2020-01-03"],
+      [beta.body.data._id, "2020-01-03", "2020-01-01"],
+      [gamma.body.data._id, "2020-01-01", "2020-01-02"]
+    ]) {
+      await Note.collection.updateOne(
+        { _id: new mongoose.Types.ObjectId(id), user: new mongoose.Types.ObjectId(ownerRegistration.body.data.id) },
+        { $set: { createdAt: new Date(createdAt), updatedAt: new Date(updatedAt) } }
+      );
+    }
+    await Note.collection.updateOne(
+      { _id: new mongoose.Types.ObjectId(beta.body.data._id), user: new mongoose.Types.ObjectId(ownerRegistration.body.data.id) },
+      { $unset: { pinned: "" } }
+    );
+    const deleted = await owner.post("/api/notes").send({ title: "Deleted", content: "<p>Text</p>", tags: ["shared"] });
+    await Note.updateOne({ _id: deleted.body.data._id, user: ownerRegistration.body.data.id }, { $set: { deletedAt: new Date() } });
+    expect((await other.post("/api/notes").send({
+      title: "private", content: "<p>Find me</p>", tags: ["shared"]
+    })).status).to.equal(201);
+
+    const first = await owner.get("/api/notes").query({ sort: "title_asc", limit: 2, page: 1 });
+    const second = await owner.get("/api/notes").query({ sort: "title_asc", limit: 2, page: 2 });
+    expect(first.body.data.map((note: { title: string }) => note.title)).to.deep.equal(["alpha.+", "beta"]);
+    expect(first.body.meta).to.deep.equal({ page: 1, limit: 2, total: 3 });
+    expect(second.body.data.map((note: { title: string }) => note.title)).to.deep.equal(["gamma"]);
+    for (const [sort, titles] of [
+      ["updated_desc", ["alpha.+", "gamma", "beta"]],
+      ["updated_asc", ["beta", "gamma", "alpha.+"]],
+      ["created_desc", ["beta", "alpha.+", "gamma"]]
+    ] as const) {
+      const response = await owner.get("/api/notes").query({ sort });
+      expect(response.body.data.map((note: { title: string }) => note.title)).to.deep.equal(titles);
+    }
+    expect((await owner.get("/api/notes").query({ q: "  .+  " })).body.data).to.have.length(1);
+    expect((await owner.get("/api/notes").query({ q: "fInD Me" })).body.data).to.have.length(1);
+    expect((await owner.get("/api/notes").query({ q: "WORK" })).body.data).to.have.length(1);
+    expect((await owner.get("/api/notes").query({ category: categoryId, pinned: "true" })).body.data).to.have.length(1);
+    expect((await owner.get("/api/notes").query({ category: "none", tag: " SHARED " })).body.data).to.have.length(1);
+    expect((await owner.get("/api/notes").query({ pinned: "false" })).body.data).to.have.length(2);
+    expect((await owner.get("/api/notes").query({ category: otherCategory })).status).to.equal(404);
+    expect((await owner.get("/api/notes").query({ limit: 101 })).status).to.equal(400);
+    expect((await owner.get("/api/notes").query({ page: 0 })).status).to.equal(400);
+    expect((await owner.get("/api/notes").query({ q: "x".repeat(101) })).status).to.equal(400);
+    expect((await owner.get("/api/notes").query({ q: ["first", "second"] })).status).to.equal(400);
+    expect((await owner.get("/api/tags")).body.data).to.deep.equal([
+      { tag: "another", count: 1 }, { tag: "shared", count: 2 }, { tag: "work", count: 1 }
+    ]);
+  });
+
+  it("preserves note data when another user's category or note is supplied", async (): Promise<void> => {
+    const owner = request.agent(app);
+    const other = request.agent(app);
+    expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
+    expect((await other.post("/api/auth/register").send(otherCredentials)).status).to.equal(201);
+    const ownCategory = await owner.post("/api/categories").send({ name: "Owned" });
+    const foreignCategory = await other.post("/api/categories").send({ name: "Foreign" });
+    const created = await owner.post("/api/notes").send({
+      title: "Original", content: "<p>Original text</p>", category: ownCategory.body.data._id,
+      tags: ["original"], pinned: false
+    });
+    expect(created.status).to.equal(201);
+    const id: string = created.body.data._id;
+    const change = { title: "Changed", category: foreignCategory.body.data._id, tags: ["changed"], pinned: true };
+    const rejectedCategory = await owner.put(`/api/notes/${id}`).send(change);
+    expect(rejectedCategory.status).to.equal(404);
+    expect(rejectedCategory.body.error.code).to.equal("CATEGORY_NOT_FOUND");
+    const rejectedNote = await other.put(`/api/notes/${id}`).send(change);
+    expect(rejectedNote.status).to.equal(404);
+    expect(rejectedNote.body.error.code).to.equal("NOTE_NOT_FOUND");
+    expect((await other.patch(`/api/notes/${id}/pin`).send({ pinned: true })).status).to.equal(404);
+    const saved = await owner.get(`/api/notes/${id}`);
+    expect(saved.body.data).to.include({ title: "Original", category: ownCategory.body.data._id, pinned: false });
+    expect(saved.body.data.tags).to.deep.equal(["original"]);
+  });
+
+  it("keeps category names unique per user under concurrent requests", async (): Promise<void> => {
+    const owner = request.agent(app);
+    const other = request.agent(app);
+    expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
+    expect((await other.post("/api/auth/register").send(otherCredentials)).status).to.equal(201);
+    const attempts = await Promise.all([
+      owner.post("/api/categories").send({ name: "Plan" }),
+      owner.post("/api/categories").send({ name: "pLAN" })
+    ]);
+    expect(attempts.map((response) => response.status).sort()).to.deep.equal([201, 409]);
+    expect((await other.post("/api/categories").send({ name: "PLAN" })).status).to.equal(201);
+    const ownerCategories = await owner.get("/api/categories");
+    const otherCategories = await other.get("/api/categories");
+    expect(ownerCategories.body.data.filter((category: { name: string }) => category.name.toLowerCase() === "plan"))
+      .to.have.length(1);
+    expect(otherCategories.body.data.filter((category: { name: string }) => category.name.toLowerCase() === "plan"))
+      .to.have.length(1);
+  });
+
+  it("paginates tied timestamps without missing, duplicating, or exposing notes", async (): Promise<void> => {
+    const owner = request.agent(app);
+    const other = request.agent(app);
+    const registered = await owner.post("/api/auth/register").send(ownerCredentials);
+    const otherRegistered = await other.post("/api/auth/register").send(otherCredentials);
+    expect(registered.status).to.equal(201);
+    expect(otherRegistered.status).to.equal(201);
+    const user = new mongoose.Types.ObjectId(registered.body.data.id);
+    const timestamp = new Date("2020-01-01T00:00:00.000Z");
+    const ids = Array.from({ length: 105 }, (): mongoose.Types.ObjectId => new mongoose.Types.ObjectId());
+    await Note.insertMany(ids.map((_id) => ({
+      _id, user, title: "Same", content: "<p>Text</p>", contentText: "Text",
+      createdAt: timestamp, updatedAt: timestamp
+    })));
+    await Note.create({
+      user: new mongoose.Types.ObjectId(otherRegistered.body.data.id),
+      title: "Other", content: "<p>Private</p>", contentText: "Private"
+    });
+    const received: string[] = [];
+    for (let page = 1; page <= 6; page += 1) {
+      const response = await owner.get("/api/notes").query({ page });
+      expect(response.status).to.equal(200);
+      expect(response.body.meta).to.deep.equal({ page, limit: 20, total: 105 });
+      received.push(...response.body.data.map((note: { _id: string }) => note._id));
+    }
+    const expected = ids.map((id) => id.toString()).sort().reverse();
+    expect(received).to.deep.equal(expected);
+    const beyond = await owner.get("/api/notes").query({ page: 7 });
+    expect(beyond.body.data).to.deep.equal([]);
+    expect(beyond.body.meta).to.deep.equal({ page: 7, limit: 20, total: 105 });
+  });
+
+  it("enforces the exact raw HTML cap independently of sanitized text", async (): Promise<void> => {
+    const owner = request.agent(app);
+    expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
+    const content = "<p>x</p>" + " ".repeat(299_992);
+    expect(content.length).to.equal(300_000);
+    const accepted = await owner.post("/api/notes").send({ title: "Raw boundary", content });
+    expect(accepted.status).to.equal(201);
+    expect(accepted.body.data.contentText).to.equal("x");
+    const rejected = await owner.post("/api/notes").send({ title: "Raw boundary", content: `${content} ` });
+    expect(rejected.status).to.equal(400);
+    expect(rejected.body.error.code).to.equal("VALIDATION_ERROR");
+  });
+
+  it("saves an empty note body when the title is present", async (): Promise<void> => {
+    const owner = request.agent(app);
+    expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
+    const created = await owner.post("/api/notes").send({ title: "Blank", content: "" });
+    expect(created.status).to.equal(201);
+    expect(created.body.data).to.include({ content: "", contentText: "" });
+    const updated = await owner.put(`/api/notes/${created.body.data._id}`).send({ content: "" });
+    expect(updated.status).to.equal(200);
+    expect(updated.body.data).to.include({ content: "", contentText: "" });
+    const sanitized = await owner.put(`/api/notes/${created.body.data._id}`).send({ content: "<script>removed</script>" });
+    expect(sanitized.status).to.equal(200);
+    expect(sanitized.body.data).to.include({ content: "", contentText: "" });
+    expect((await owner.post("/api/notes").send({ title: "Blank" })).status).to.equal(400);
+    expect((await owner.post("/api/notes").send({ title: "Blank", content: null })).status).to.equal(400);
   });
 
   it("rejects malformed note input and note IDs", async (): Promise<void> => {

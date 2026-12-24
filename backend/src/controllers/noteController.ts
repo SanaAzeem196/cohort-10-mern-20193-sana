@@ -4,17 +4,12 @@ import {
   deleteNote,
   getNote,
   listNotes,
+  pinNote,
   updateNote
 } from "../services/noteService.ts";
 import { AppError } from "../utils/AppError.ts";
-import { createNoteSchema, updateNoteSchema } from "../validation/noteSchemas.ts";
-
-function authenticatedOwnerId(req: Parameters<RequestHandler>[0]): string {
-  if (!req.user) {
-    throw new AppError("Authentication required", 401, "UNAUTHORIZED");
-  }
-  return req.user.id;
-}
+import { authenticatedOwnerId } from "../utils/authenticatedOwnerId.ts";
+import { createNoteSchema, listNotesSchema, pinNoteSchema, updateNoteSchema } from "../validation/noteSchemas.ts";
 
 function noteIdParam(req: Parameters<RequestHandler>[0]): string {
   if (typeof req.params.id !== "string") {
@@ -26,8 +21,12 @@ function noteIdParam(req: Parameters<RequestHandler>[0]): string {
 export const listNotesController: RequestHandler = async (req, res, next): Promise<void> => {
   try {
     const ownerId = authenticatedOwnerId(req);
-    const notes = await listNotes(ownerId);
-    res.status(200).json({ success: true, data: notes });
+    const result = listNotesSchema.safeParse(req.query);
+    if (!result.success) {
+      throw new AppError("Invalid notes query", 400, "VALIDATION_ERROR");
+    }
+    const { notes, meta } = await listNotes(ownerId, result.data);
+    res.status(200).json({ success: true, data: notes, meta });
   } catch (error: unknown) {
     next(error);
   }
@@ -76,6 +75,20 @@ export const deleteNoteController: RequestHandler = async (req, res, next): Prom
     const ownerId = authenticatedOwnerId(req);
     await deleteNote(ownerId, noteIdParam(req));
     res.status(200).json({ success: true, data: { message: "Note deleted" } });
+  } catch (error: unknown) {
+    next(error);
+  }
+};
+
+export const pinNoteController: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    const ownerId = authenticatedOwnerId(req);
+    const result = pinNoteSchema.safeParse(req.body);
+    if (!result.success) {
+      throw new AppError("Invalid pin data", 400, "VALIDATION_ERROR");
+    }
+    const note = await pinNote(ownerId, noteIdParam(req), result.data.pinned);
+    res.status(200).json({ success: true, data: note });
   } catch (error: unknown) {
     next(error);
   }

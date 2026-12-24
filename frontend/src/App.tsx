@@ -7,6 +7,7 @@ import { FocusLayout } from "./components/layouts/FocusLayout";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AuthPage } from "./pages/AuthPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { NotesPage } from "./pages/NotesPage";
 import { NoteEditorPage } from "./pages/NoteEditorPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { PolicyPage } from "./pages/PolicyPage";
@@ -39,6 +40,9 @@ function AppRoutes(): ReactElement {
       <Route element={<RouteGuard />}>
         <Route path="/" element={<Navigate to="/notes" replace />} />
         <Route path="/notes" element={state.user
+          ? <AppShell user={state.user} onLogout={async (): Promise<void> => { await logout(); }}><NotesPage /></AppShell>
+          : <Navigate to="/login" replace />} />
+        <Route path="/dashboard" element={state.user
           ? <AppShell user={state.user} onLogout={async (): Promise<void> => { await logout(); }}><DashboardPage /></AppShell>
           : <Navigate to="/login" replace />} />
         <Route path="/notes/new" element={<FocusLayout><NoteEditorPage /></FocusLayout>} />

@@ -14,6 +14,9 @@ jest.mock("../src/services/authService", () => ({
 jest.mock("../src/services/noteService", () => ({
   NoteServiceError: class NoteServiceError extends Error {},
   listNotes: jest.fn(),
+  listNotesPage: jest.fn(),
+  listCategories: jest.fn(),
+  listTags: jest.fn(),
   deleteNote: jest.fn()
 }));
 
@@ -24,6 +27,9 @@ beforeEach((): void => {
   window.history.replaceState({}, "", "/");
   jest.mocked(authService.getCurrentUser).mockResolvedValue(null);
   jest.mocked(noteService.listNotes).mockResolvedValue([]);
+  jest.mocked(noteService.listNotesPage).mockResolvedValue({ notes: [], total: 0 });
+  jest.mocked(noteService.listCategories).mockResolvedValue([]);
+  jest.mocked(noteService.listTags).mockResolvedValue([]);
 });
 
 test("redirects anonymous users and signs them in", async (): Promise<void> => {
@@ -33,7 +39,7 @@ test("redirects anonymous users and signs them in", async (): Promise<void> => {
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "example@example.com" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "example password" } });
   fireEvent.click(screen.getByRole("button", { name: "Login" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   expect(authService.login).toHaveBeenCalledWith({ email: "example@example.com", password: "example password", rememberMe: false });
 });
 
@@ -50,7 +56,7 @@ test("sends the selected remember-me option and allows password visibility to be
   expect(password).toHaveAttribute("type", "password");
   fireEvent.click(screen.getByRole("checkbox", { name: "Remember me" }));
   fireEvent.click(screen.getByRole("button", { name: "Login" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   expect(authService.login).toHaveBeenCalledWith({
     email: "example@example.com", password: "example password", rememberMe: true
   });
@@ -77,7 +83,7 @@ test("validates signup input and creates an account", async (): Promise<void> =>
   expect(terms).toHaveAttribute("aria-invalid", "false");
   expect(screen.queryByText("Please accept the Terms and Privacy Policy.")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   expect(authService.register).toHaveBeenCalledWith({
     name: "Example", email: "example@example.com", password: "example password", acceptTerms: true
   });
@@ -149,7 +155,7 @@ test.each(["login", "register"] as const)(
     expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the server.");
     expect(screen.getByRole("button", { name: buttonName })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: buttonName }));
-    expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
     expect(request).toHaveBeenCalledTimes(2);
   }
 );
@@ -181,7 +187,7 @@ test("restores a session, redirects away from signup, and signs out", async (): 
   jest.mocked(authService.getCurrentUser).mockResolvedValue(user);
   jest.mocked(authService.logout).mockResolvedValue();
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "Welcome, Example" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "My Notes" })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/notes");
   fireEvent.click(screen.getByRole("link", { name: "Profile" }));
   expect(await screen.findByRole("heading", { name: "User profile" })).toBeInTheDocument();
@@ -207,7 +213,7 @@ test("shows logout errors and keeps the user on the profile", async (): Promise<
   jest.mocked(authService.getCurrentUser).mockResolvedValue(user);
   jest.mocked(authService.logout).mockRejectedValue(new authService.AuthServiceError("Cannot reach the server."));
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Profile" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Profile" }));
   fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the server.");
   expect(screen.getByRole("heading", { name: "User profile" })).toBeInTheDocument();

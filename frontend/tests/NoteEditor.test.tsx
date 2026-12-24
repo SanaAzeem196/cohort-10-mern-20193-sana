@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "../src/App";
 import * as authService from "../src/services/authService";
 import * as noteService from "../src/services/noteService";
+import type { Note } from "../src/types/note";
 
 jest.mock("../src/services/authService", () => ({
   AuthServiceError: class AuthServiceError extends Error {},
@@ -184,3 +185,68 @@ test("rejects content above the visible-character limit", async (): Promise<void
   expect(screen.getByRole("alert")).toHaveTextContent("Note text must not exceed 50,000 characters.");
   expect(noteService.updateNote).not.toHaveBeenCalled();
 }, 30000);
+
+test("validates tags before saving, including duplicates and the ten-tag limit", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/notes/new");
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft" } });
+  const input = screen.getByLabelText("Tags");
+  fireEvent.change(input, { target: { value: "two words" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(screen.getByRole("alert")).toHaveTextContent("without spaces");
+  fireEvent.change(input, { target: { value: "Alpha" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  fireEvent.change(input, { target: { value: "ALPHA" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(screen.getByRole("alert")).toHaveTextContent("already been added");
+  for (let index = 1; index < 10; index += 1) {
+    fireEvent.change(input, { target: { value: `tag${index}` } });
+    fireEvent.keyDown(input, { key: "Enter" });
+  }
+  fireEvent.change(input, { target: { value: "eleventh" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(screen.getByRole("alert")).toHaveTextContent("at most 10 tags");
+  expect(noteService.createNote).not.toHaveBeenCalled();
+});
+
+test("retains a draft after a save failure and allows a successful retry", async (): Promise<void> => {
+  jest.mocked(noteService.createNote)
+    .mockRejectedValueOnce(new noteService.NoteServiceError("Cannot reach the server."))
+    .mockResolvedValue(note);
+  window.history.replaceState({}, "", "/notes/new");
+  render(<App />);
+  const title = await screen.findByLabelText("Title");
+  fireEvent.change(title, { target: { value: "Draft to keep" } });
+  const save = screen.getByRole("button", { name: "Create Note" });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the server.");
+  expect(title).toHaveValue("Draft to keep");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const dialog = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+  fireEvent.click(save);
+  expect(await screen.findByText("Note created")).toBeInTheDocument();
+  expect(noteService.createNote).toHaveBeenCalledTimes(2);
+});
+
+test("finishes a pending save even if browser back is attempted", async (): Promise<void> => {
+  let resolveSave: (value: Note) => void = (): void => { throw new Error("Save was not started."); };
+  const pendingSave = new Promise<Note>((resolve) => { resolveSave = resolve; });
+  jest.mocked(noteService.createNote).mockReturnValue(pendingSave);
+  window.history.replaceState({ idx: 0 }, "", "/notes");
+  render(<App />);
+  await screen.findByRole("heading", { name: "My Notes" });
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "New Note" }));
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft" } });
+  const save = screen.getByRole("button", { name: "Create Note" });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+  window.history.back();
+  const dialog = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
+  expect(within(dialog).getByRole("button", { name: "Discard changes" })).toBeDisabled();
+  await act(async (): Promise<void> => { resolveSave(note); await pendingSave; });
+  expect(await screen.findByText("Note created")).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/notes");
+});

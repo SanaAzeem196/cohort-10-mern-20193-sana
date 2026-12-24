@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "../src/App";
 import * as authService from "../src/services/authService";
 import * as noteService from "../src/services/noteService";
@@ -41,6 +41,7 @@ test("shows backend notes safely and opens the create route", async (): Promise<
   expect(container.querySelector(".note-card script")).toBeNull();
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "New Note" }));
   expect(window.location.pathname).toBe("/notes/new");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Create Note" })).toBeEnabled());
 });
 
 test("requires confirmation and refreshes the list after deleting", async (): Promise<void> => {
@@ -150,6 +151,7 @@ test("opens a new note with the selected backend category", async (): Promise<vo
   fireEvent.click(await screen.findByRole("button", { name: "New note in Projects" }));
   expect(window.location.pathname).toBe("/notes/new");
   expect(window.location.search).toBe("?category=category-1");
+  await screen.findByLabelText("Category: Projects");
 });
 
 test("uses backend pagination for more than 20 notes", async (): Promise<void> => {
@@ -157,4 +159,67 @@ test("uses backend pagination for more than 20 notes", async (): Promise<void> =
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Next" }));
   await waitFor(() => expect(noteService.listNotesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, limit: 20 })));
+});
+
+test("ignores an older search response that arrives after the latest one", async (): Promise<void> => {
+  let resolveFirst: (value: noteService.NotesPage) => void = (): void => { throw new Error("Search was not started."); };
+  const firstSearch = new Promise<noteService.NotesPage>((resolve) => { resolveFirst = resolve; });
+  jest.mocked(noteService.listNotesPage).mockImplementation((query) => {
+    if (query.q === "first") { return firstSearch; }
+    if (query.q === "second") {
+      return Promise.resolve({ notes: [{ ...note, title: "Latest result" }], total: 1 });
+    }
+    return Promise.resolve({ notes: [note], total: 1 });
+  });
+  render(<App />);
+  await screen.findByRole("button", { name: "Meeting notes" });
+  const search = screen.getByLabelText("Search notes");
+  fireEvent.change(search, { target: { value: "first" } });
+  await waitFor(() => expect(noteService.listNotesPage).toHaveBeenCalledWith(expect.objectContaining({ q: "first" })));
+  fireEvent.change(search, { target: { value: "second" } });
+  expect(await screen.findByRole("button", { name: "Latest result" })).toBeInTheDocument();
+  await act(async (): Promise<void> => {
+    resolveFirst({ notes: [{ ...note, title: "Stale result" }], total: 1 });
+    await firstSearch;
+  });
+  expect(screen.getByRole("button", { name: "Latest result" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Stale result" })).not.toBeInTheDocument();
+});
+
+test("returns to the first page when a filter changes", async (): Promise<void> => {
+  jest.mocked(noteService.listNotesPage).mockResolvedValue({ notes: [note], total: 21 });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+  await waitFor(() => expect(noteService.listNotesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+  fireEvent.click(await screen.findByRole("button", { name: "Projects" }));
+  await waitFor(() => expect(noteService.listNotesPage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ category: "category-1", page: 1 })
+  ));
+  expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+});
+
+test("reports a pin failure without changing the note and permits retry", async (): Promise<void> => {
+  jest.mocked(noteService.setNotePinned)
+    .mockRejectedValueOnce(new noteService.NoteServiceError("Could not update the note."))
+    .mockResolvedValue({ ...note, pinned: true });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Pin Meeting notes" }));
+  expect(await within(screen.getByRole("main")).findByRole("alert")).toHaveTextContent("Could not update the note.");
+  const pin = screen.getByRole("button", { name: "Pin Meeting notes" });
+  expect(pin).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(pin);
+  await waitFor(() => expect(noteService.setNotePinned).toHaveBeenCalledTimes(2));
+  expect(noteService.setNotePinned).toHaveBeenLastCalledWith("note-1", true);
+});
+
+test("searches from the profile and restores the saved list view", async (): Promise<void> => {
+  window.history.replaceState({}, "", "/profile");
+  window.localStorage.setItem("notes-view", "list");
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "User profile" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.change(screen.getByLabelText("Search notes"), { target: { value: "agenda" } });
+  await waitFor(() => expect(window.location.pathname).toBe("/notes"));
+  await waitFor(() => expect(noteService.listNotesPage).toHaveBeenLastCalledWith(expect.objectContaining({ q: "agenda" })));
+  expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true");
 });

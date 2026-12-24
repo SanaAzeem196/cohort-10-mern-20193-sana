@@ -166,3 +166,13 @@ Autosave applies only to existing notes, after two seconds without changes;
 new notes require their first manual save. Failed autosaves leave changes
 unsaved so they can be retried manually. New notes use the saved default
 category unless a category was selected when opening the editor.
+
+### Notifications API
+
+`GET /api/notifications` requires authentication and returns
+`data: { notifications: [{ id, title, daysRemaining }], count }` for the
+current user's trashed notes with `purgeAt` from the request time through
+three days later, inclusive. Items are ordered by earliest purge time and then
+ID; days remaining are rounded up. Notes past their purge time are excluded,
+even if asynchronous TTL deletion has not removed them yet. Notifications
+are derived on each request; there is no read state or notification collection.

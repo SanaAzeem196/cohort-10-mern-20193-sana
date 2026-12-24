@@ -4,12 +4,12 @@ import { extractNoteText, sanitizeNoteContent } from "../utils/noteSanitizer.ts"
 import { AppError } from "../utils/AppError.ts";
 import { logger } from "../utils/logger.ts";
 import { noteObjectId, ownerObjectId } from "../utils/objectIds.ts";
+import { DAY_MS, daysRemaining } from "../utils/trashRetention.ts";
 import { ownedCategoryId } from "./categoryService.ts";
 import type { CreateNoteInput, ListNotesInput, UpdateNoteInput } from "../validation/noteSchemas.ts";
 
 export type NoteDocument = HydratedDocument<INote>;
 const characterSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const DAY_MS = 24 * 60 * 60 * 1000;
 const TRASH_RETENTION_DAYS = 30;
 
 function prepareContent(input: string): { content: string; contentText: string } {
@@ -153,10 +153,7 @@ export async function listTrash(ownerId: string): Promise<Array<INote & { _id: N
     .sort({ deletedAt: -1, _id: -1 });
   const now = Date.now();
   return notes.map((note) => {
-    if (!note.purgeAt || !Number.isFinite(note.purgeAt.getTime())) {
-      throw new Error("A trashed note has an invalid purge date");
-    }
-    return { ...note.toObject(), daysRemaining: Math.max(0, Math.ceil((note.purgeAt.getTime() - now) / DAY_MS)) };
+    return { ...note.toObject(), daysRemaining: daysRemaining(note.purgeAt, now) };
   });
 }
 

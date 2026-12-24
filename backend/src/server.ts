@@ -5,6 +5,7 @@ import { connectDatabase } from "./config/database.ts";
 import { configureDns } from "./config/dns.ts";
 import { EnvironmentConfigError, loadEnvironment } from "./config/environment.ts";
 import { User } from "./models/User.ts";
+import { Category } from "./models/Category.ts";
 import { logger } from "./utils/logger.ts";
 
 async function startServer(): Promise<void> {
@@ -22,7 +23,7 @@ async function startServer(): Promise<void> {
   const authConfig = readAuthConfig(process.env);
   configureDns(process.env.DNS_SERVERS);
   await connectDatabase(mongoUri);
-  await User.init();
+  await Promise.all([User.init(), Category.init()]);
   logger.info({ database: mongoose.connection.name, environment: process.env.NODE_ENV ?? "unset" }, "Connected to MongoDB");
   const server = createApp(clientOrigin, authConfig).listen(port, (): void => {
     logger.info({ port }, "Server listening");

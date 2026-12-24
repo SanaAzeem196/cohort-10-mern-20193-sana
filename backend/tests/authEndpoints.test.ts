@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { mock } from "node:test";
 import bcrypt from "bcryptjs";
 import { expect } from "chai";
 import type { Express } from "express";
@@ -8,6 +9,7 @@ import request from "supertest";
 import { createApp } from "../src/app.ts";
 import { readAuthConfig } from "../src/config/auth.ts";
 import { User } from "../src/models/User.ts";
+import { Category } from "../src/models/Category.ts";
 import { findAuthUser, loginUser, registerUser } from "../src/services/authService.ts";
 import { testDatabase } from "./setup.ts";
 
@@ -22,6 +24,15 @@ describe("Authentication endpoints", function (this: Mocha.Suite): void {
   let app: Express;
   const credentials = { email: `auth-${randomBytes(12).toString("hex")}@example.invalid`, password: "example password" };
   const unknownEmail = `unknown-${randomBytes(12).toString("hex")}@example.invalid`;
+
+  async function cleanupTestUser(): Promise<void> {
+    const users = await User.find({ email: credentials.email }).select("_id");
+    const ids = users.map((user): mongoose.Types.ObjectId => user._id);
+    if (ids.length > 0) {
+      await Category.deleteMany({ user: { $in: ids } });
+      await User.deleteMany({ _id: { $in: ids } });
+    }
+  }
 
   async function registerAccount(): Promise<void> {
     const response = await request(app).post("/api/auth/register").send({ name: "Example", ...credentials, acceptTerms: true });
@@ -40,7 +51,7 @@ describe("Authentication endpoints", function (this: Mocha.Suite): void {
       throw new Error("Connected database does not match the configured test database");
     }
     try {
-      await User.init();
+      await Promise.all([User.init(), Category.init()]);
     } catch {
       await mongoose.disconnect();
       throw new Error("Cannot initialize the test user collection; check Atlas permissions and indexes");
@@ -48,13 +59,13 @@ describe("Authentication endpoints", function (this: Mocha.Suite): void {
   });
 
   beforeEach(async (): Promise<void> => {
-    await User.deleteMany({ email: credentials.email });
+    await cleanupTestUser();
     app = createApp("http://localhost:5173", config);
   });
 
   afterEach(async (): Promise<void> => {
     if (mongoose.connection.readyState === 1) {
-      await User.deleteMany({ email: credentials.email });
+      await cleanupTestUser();
     }
   });
 
@@ -84,6 +95,8 @@ describe("Authentication endpoints", function (this: Mocha.Suite): void {
       throw new Error("Terms acceptance was not recorded");
     }
     expect(Date.now() - user.termsAcceptedAt.getTime()).to.be.within(0, 10000);
+    expect((await Category.find({ user: user._id })).map((category) => category.name).sort())
+      .to.deep.equal(["Ideas", "Personal", "Study", "Work"]);
     expect((await agent.get("/api/auth/me")).body.data).to.deep.equal(registered.body.data);
     const logout = await agent.post("/api/auth/logout");
     expect(logout.status).to.equal(200);
@@ -194,7 +207,7 @@ describe("Authentication endpoints", function (this: Mocha.Suite): void {
   it("rejects a valid session when its user is deleted", async (): Promise<void> => {
     const agent = request.agent(app);
     expect((await agent.post("/api/auth/register").send({ name: "Example", ...credentials, acceptTerms: true })).status).to.equal(201);
-    await User.deleteOne({ email: credentials.email });
+    await cleanupTestUser();
     expect((await agent.get("/api/auth/me")).status).to.equal(401);
     expect((await agent.post("/api/auth/logout")).status).to.equal(401);
   });
@@ -218,8 +231,52 @@ describe("Authentication endpoints", function (this: Mocha.Suite): void {
     expect(found.password).to.equal(undefined);
     expect(await loginUser(credentials)).to.deep.equal(registered);
     expect(await findAuthUser(registered.id)).to.deep.equal(registered);
-    await User.deleteOne({ _id: registered.id });
+    await cleanupTestUser();
     expect(await findAuthUser(registered.id)).to.equal(null);
+  });
+
+  it("creates defaults for existing users only when they have no categories", async (): Promise<void> => {
+    const registered = await registerUser({ name: "Example", ...credentials, acceptTerms: true });
+    const id = new mongoose.Types.ObjectId(registered.id);
+    await Category.deleteMany({ user: id });
+    await loginUser(credentials);
+    expect(await Category.countDocuments({ user: id })).to.equal(4);
+    await Category.deleteMany({ user: id });
+    await Promise.all([findAuthUser(registered.id), findAuthUser(registered.id)]);
+    expect((await Category.find({ user: id })).map((category) => category.name).sort())
+      .to.deep.equal(["Ideas", "Personal", "Study", "Work"]);
+    await Category.deleteMany({ user: id, name: { $ne: "Personal" } });
+    await findAuthUser(registered.id);
+    expect((await Category.find({ user: id })).map((category) => category.name)).to.deep.equal(["Personal"]);
+  });
+
+  it("rolls back registration when default categories cannot be created", async (): Promise<void> => {
+    const insert = mock.method(Category, "insertMany", async (): Promise<never> => {
+      throw new Error("Category creation failed");
+    });
+    try {
+      const failed = await request(app).post("/api/auth/register").send({
+        name: "Example", ...credentials, acceptTerms: true
+      });
+      expect(failed.status).to.equal(500);
+      expect(await User.countDocuments({ email: credentials.email })).to.equal(0);
+    } finally {
+      insert.mock.restore();
+    }
+    await registerAccount();
+  });
+
+  it("enforces case-insensitive category uniqueness per user", async (): Promise<void> => {
+    const registered = await registerUser({ name: "Example", ...credentials, acceptTerms: true });
+    const id = new mongoose.Types.ObjectId(registered.id);
+    let duplicateError: unknown;
+    try {
+      await Category.create({ user: id, name: "  pErSoNaL  ", color: "#2C533E" });
+    } catch (error: unknown) {
+      duplicateError = error;
+    }
+    expect(duplicateError).to.be.instanceOf(mongoose.mongo.MongoServerError);
+    expect((duplicateError as mongoose.mongo.MongoServerError).code).to.equal(11000);
   });
 
   it("rejects malformed input and a different browser origin", async (): Promise<void> => {

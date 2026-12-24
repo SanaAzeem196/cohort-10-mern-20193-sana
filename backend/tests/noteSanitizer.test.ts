@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { sanitizeNoteContent } from "../src/utils/noteSanitizer.ts";
+import { extractNoteText, sanitizeNoteContent } from "../src/utils/noteSanitizer.ts";
 
 describe("Note rich-text sanitization", (): void => {
   it("removes executable tags and event handlers", (): void => {
@@ -18,5 +18,11 @@ describe("Note rich-text sanitization", (): void => {
     expect(result).to.equal(
       '<p style="text-align:center"><span style="color:#ff0000;font-size:16px">Styled</span></p>'
     );
+  });
+
+  it("extracts decoded text and line boundaries from sanitized content", (): void => {
+    const content = sanitizeNoteContent("<p>Tea &amp; coffee<br>next</p><p>&lt;safe&gt;</p><script>hidden</script>");
+    expect(extractNoteText(content)).to.equal("Tea & coffee\nnext\n<safe>");
+    expect(extractNoteText("<p>First</p><p><br></p><p>Last</p>")).to.equal("First\n\nLast");
   });
 });

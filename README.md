@@ -54,11 +54,35 @@ to the backend; adjust `VITE_API_PROXY_TARGET` if necessary. Set `CLIENT_ORIGIN`
 in the backend `.env` to the frontend's actual origin. The backend waits for a
 MongoDB connection before listening. `GET /api/health` returns the API health
 envelope; it is not an ongoing database readiness check.
-The backend also waits for the User email index before accepting requests.
+The backend also waits for the User email and Category uniqueness indexes before accepting requests.
+Registration creates Personal, Work, Ideas, and Study categories atomically with the
+account. Existing users with no categories get them on successful login or their next
+authenticated request. MongoDB Atlas must support transactions.
 The frontend supports signup, login, session restoration, and logout. Its
 authenticated dashboard is a placeholder until Notes management is implemented.
 
 Run `npm test` and `npm run build` in each package. Backend tests refuse to run
 without both database settings or when their database names match. Authentication
 tests connect to the separate Atlas test database and clean up only the test users
-they create; they never use the development database.
+and their associated notes and categories they create; they never use the development database.
+
+## Notes compatibility and backfill
+
+Note responses now include derived `contentText`, `pinned`, `category`, `tags`,
+`deletedAt`, and `purgeAt`. The existing note operations remain unchanged; category
+and filtering endpoints are added in a later stage. Raw HTML input is capped at
+300,000 UTF-16 code units, extracted sanitized text at 50,000 Unicode grapheme clusters,
+and JSON requests at 1 MB. Block boundaries and line breaks in extracted text count
+toward the text limit.
+
+Before enabling search and previews for existing notes, back up the development
+database, then run this from `backend`:
+
+```powershell
+npm run backfill:notes
+```
+
+The command uses `MONGODB_URI` and fills only missing `contentText`, `pinned`, and
+`tags` fields without changing timestamps. It is safe to rerun. If notes change
+while the command runs, it reports skipped records and exits unsuccessfully; rerun
+it to process those records. It does not print note contents or database URIs.

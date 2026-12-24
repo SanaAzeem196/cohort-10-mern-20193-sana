@@ -41,11 +41,15 @@ test("shows sanitized Trash notes and restores a note through the API", async ()
   jest.mocked(noteService.listTrash).mockResolvedValueOnce([note]).mockResolvedValue([]);
   const { container } = render(<App />);
   expect(await screen.findByRole("heading", { name: "Discarded draft" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Empty Trash" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Restore All" })).toBeEnabled();
   expect(screen.getByText("Deleted 3 days ago")).toBeInTheDocument();
   expect(screen.getByText("2 days left")).toBeInTheDocument();
   expect(container.querySelector(".trash-note script")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Restore Discarded draft" }));
   expect(await screen.findByText("Trash is empty")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Empty Trash" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Restore All" })).toBeDisabled();
   expect(noteService.restoreNote).toHaveBeenCalledWith("note-1");
   expect(screen.getByText("Note restored")).toBeInTheDocument();
 });

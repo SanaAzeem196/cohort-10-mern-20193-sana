@@ -64,7 +64,8 @@ My Notes supports search, category and tag filters, pinning, sorting, pagination
 and remembered grid/list views. The New Note menu can preselect a category.
 The editor supports rich-text formatting, categories, tags, pinning, character
 counts, and unsaved-change warnings. Category creation takes effect immediately;
-note changes are saved manually.
+new notes are saved manually, and existing notes can use the optional autosave setting.
+Pages load on demand; the rich-text dependencies load when an editor route is opened.
 Deleting a note moves it to Trash for 30 days. The Trash page supports restoring
 or permanently deleting individual notes, restoring all notes, and emptying Trash.
 

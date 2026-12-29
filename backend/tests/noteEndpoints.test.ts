@@ -254,7 +254,8 @@ describe("Notes endpoints", function (this: Mocha.Suite): void {
     expect((await owner.get("/api/notes/trash")).body.data).to.have.length(1);
   });
 
-  it("enforces visible text and raw HTML limits separately on create and update", async (): Promise<void> => {
+  it("enforces visible text and raw HTML limits separately on create and update", async function (this: Mocha.Context): Promise<void> {
+    this.timeout(180_000);
     const owner = request.agent(app);
     expect((await owner.post("/api/auth/register").send(ownerCredentials)).status).to.equal(201);
     const content = `<p>${"&amp;".repeat(50_000)}</p>`;

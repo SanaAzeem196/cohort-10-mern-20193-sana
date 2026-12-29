@@ -38,11 +38,6 @@ export async function registerUser(input: RegisterInput): Promise<AuthUser> {
     }
     logger.info("User registered");
     return registered;
-  } catch (error: unknown) {
-    if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000 && error.keyPattern?.email) {
-      throw new AppError("Email is already registered", 409, "EMAIL_IN_USE");
-    }
-    throw error;
   } finally {
     await session.endSession();
   }

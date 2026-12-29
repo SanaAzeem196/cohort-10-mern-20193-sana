@@ -40,16 +40,9 @@ export async function listCategories(ownerId: string): Promise<HydratedDocument<
 }
 
 export async function createCategory(ownerId: string, input: CreateCategoryInput): Promise<HydratedDocument<ICategory>> {
-  try {
-    const category = await Category.create({ user: ownerObjectId(ownerId), ...input });
-    logger.info("Category created");
-    return category;
-  } catch (error: unknown) {
-    if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000 && error.keyPattern?.user && error.keyPattern?.name) {
-      throw new AppError("Category name already exists", 409, "CATEGORY_NAME_IN_USE");
-    }
-    throw error;
-  }
+  const category = await Category.create({ user: ownerObjectId(ownerId), ...input });
+  logger.info("Category created");
+  return category;
 }
 
 export async function ownedCategoryId(

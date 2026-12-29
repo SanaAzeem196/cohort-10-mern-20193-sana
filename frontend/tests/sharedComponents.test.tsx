@@ -5,6 +5,7 @@ import { ViewToggle } from "../src/components/ViewToggle";
 import { Avatar } from "../src/components/Avatar";
 import { Button } from "../src/components/Button";
 import { Toast } from "../src/components/Toast";
+import { Badge } from "../src/components/Badge";
 
 test("password visibility can be toggled without losing the input value", (): void => {
   render(<TextField label="Password" type="password" defaultValue="example password" />);
@@ -67,6 +68,14 @@ test("view toggle reports the selected layout to its owner", (): void => {
   expect(screen.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "List view" }));
   expect(onChange).toHaveBeenCalledWith("list");
+});
+
+test("badge supports tones and forwards HTML attributes", (): void => {
+  render(<Badge tone="amber" data-testid="status-badge" title="Status">Pinned</Badge>);
+  const badge = screen.getByTestId("status-badge");
+  expect(badge).toHaveClass("badge", "badge--amber");
+  expect(badge).toHaveAttribute("title", "Status");
+  expect(badge).toHaveTextContent("Pinned");
 });
 
 test("loading buttons prevent duplicate actions", (): void => {

@@ -5,9 +5,22 @@ export const logger = pino({
     paths: [
       "req.headers.authorization",
       "req.headers.cookie",
+      "req.headers.set-cookie",
       "res.headers.set-cookie",
+      "req.body.password",
+      "req.body.currentPassword",
+      "req.body.newPassword",
+      "req.body.dataUrl",
+      "req.body.avatar",
+      "req.body.token",
       "password",
-      "token"
+      "currentPassword",
+      "newPassword",
+      "dataUrl",
+      "avatar",
+      "token",
+      "cookie",
+      "authorization"
     ],
     censor: "[REDACTED]"
   }

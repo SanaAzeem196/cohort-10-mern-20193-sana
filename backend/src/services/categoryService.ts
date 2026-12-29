@@ -4,6 +4,7 @@ import type { ICategory } from "../models/Category.ts";
 import type { HydratedDocument } from "mongoose";
 import type { CreateCategoryInput } from "../validation/categorySchemas.ts";
 import { AppError } from "../utils/AppError.ts";
+import { logger } from "../utils/logger.ts";
 import { ownerObjectId } from "../utils/objectIds.ts";
 
 const defaultCategories = [
@@ -40,7 +41,9 @@ export async function listCategories(ownerId: string): Promise<HydratedDocument<
 
 export async function createCategory(ownerId: string, input: CreateCategoryInput): Promise<HydratedDocument<ICategory>> {
   try {
-    return await Category.create({ user: ownerObjectId(ownerId), ...input });
+    const category = await Category.create({ user: ownerObjectId(ownerId), ...input });
+    logger.info("Category created");
+    return category;
   } catch (error: unknown) {
     if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000 && error.keyPattern?.user && error.keyPattern?.name) {
       throw new AppError("Category name already exists", 409, "CATEGORY_NAME_IN_USE");

@@ -23,6 +23,7 @@ export async function updateProfile(ownerId: string, input: UpdateProfileInput):
   }
   const user = await User.findByIdAndUpdate(owner, { $set: update }, { returnDocument: "after", runValidators: true });
   if (!user) throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+  logger.info("Profile updated");
   return publicUser(user);
 }
 

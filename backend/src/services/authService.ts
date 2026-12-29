@@ -4,6 +4,7 @@ import { User, type IUser } from "../models/User.ts";
 import { createDefaultCategories, ensureDefaultCategories } from "./categoryService.ts";
 import type { AuthUser } from "../types/auth.ts";
 import { AppError } from "../utils/AppError.ts";
+import { logger } from "../utils/logger.ts";
 import type { LoginInput, RegisterInput } from "../validation/authSchemas.ts";
 
 export function publicUser(user: IUser & { _id: mongoose.Types.ObjectId }): AuthUser {
@@ -35,6 +36,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthUser> {
     if (!registered) {
       throw new Error("Registration transaction did not complete");
     }
+    logger.info("User registered");
     return registered;
   } catch (error: unknown) {
     if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000 && error.keyPattern?.email) {
@@ -56,6 +58,7 @@ export async function loginUser(input: LoginInput): Promise<AuthUser> {
     throw new AppError("Invalid email or password", 401, "INVALID_CREDENTIALS");
   }
   await ensureDefaultCategories(user._id);
+  logger.info("User logged in");
   return publicUser(user);
 }
 

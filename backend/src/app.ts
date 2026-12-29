@@ -2,6 +2,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
+import { pinoHttp } from "pino-http";
 import type { AuthConfig } from "./config/auth.ts";
 import { errorHandler } from "./middleware/errorHandler.ts";
 import { createAuthRouter } from "./routes/authRoutes.ts";
@@ -11,10 +12,16 @@ import { createTagRouter } from "./routes/tagRoutes.ts";
 import { createUserRouter } from "./routes/userRoutes.ts";
 import { createNotificationRouter } from "./routes/notificationRoutes.ts";
 import { AppError } from "./utils/AppError.ts";
+import { logger } from "./utils/logger.ts";
 
 export function createApp(clientOrigin: string, authConfig: AuthConfig): express.Express {
   const app = express();
 
+  app.use(pinoHttp({
+    logger,
+    customSuccessMessage: (req, res): string => `${req.method} ${req.url} completed`,
+    customErrorMessage: (req, res): string => `${req.method} ${req.url} failed`
+  }));
   app.use(helmet());
   app.use(cors({ origin: clientOrigin, credentials: true }));
   app.use(express.json({ limit: "1mb" }));

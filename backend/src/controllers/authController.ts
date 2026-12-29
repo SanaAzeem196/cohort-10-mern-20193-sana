@@ -6,6 +6,7 @@ import { loginUser, registerUser } from "../services/authService.ts";
 import type { AuthUser } from "../types/auth.ts";
 import { AppError } from "../utils/AppError.ts";
 import { loginSchema, registerSchema } from "../validation/authSchemas.ts";
+import { logger } from "../utils/logger.ts";
 
 function cookieOptions(config: AuthConfig): CookieOptions {
   return { httpOnly: true, secure: config.secureCookies, sameSite: "lax", path: "/" };
@@ -60,6 +61,7 @@ export function login(config: AuthConfig): RequestHandler {
 export function logout(config: AuthConfig): RequestHandler {
   return (_req, res): void => {
     res.clearCookie(authCookieName, cookieOptions(config));
+    logger.info("User logged out");
     res.status(200).json({ success: true, data: { message: "Logged out" } });
   };
 }

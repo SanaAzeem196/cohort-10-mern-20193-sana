@@ -5,9 +5,12 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ViewToggle } from "../ViewToggle";
 import { Notifications } from "../Notifications";
+import { Toast } from "../Toast";
+import { useSafeNavigate } from "../../hooks/useSafeNavigate";
 
 export function TopBar(): ReactElement {
   const navigate = useNavigate();
+  const { navigateSafely, navigationError, clearNavigationError } = useSafeNavigate();
   const location = useLocation();
   const { categories, categoriesLoading, categoriesError, refreshCategories, view, setView } = useWorkspace();
   const query = location.pathname === "/notes" ? new URLSearchParams(location.search).get("q") ?? "" : "";
@@ -23,13 +26,14 @@ export function TopBar(): ReactElement {
       const params = location.pathname === "/notes" ? new URLSearchParams(location.search) : new URLSearchParams();
       if (trimmed) { params.set("q", trimmed); } else { params.delete("q"); }
       params.delete("page");
-      navigate({ pathname: "/notes", search: params.toString() }, { replace: true });
+      void navigateSafely({ pathname: "/notes", search: params.toString() }, { replace: true });
     }, 350);
     return (): void => window.clearTimeout(timer);
-  }, [search, query, location.pathname, location.search, navigate]);
+  }, [search, query, location.pathname, location.search, navigateSafely]);
 
   return (
     <header className="top-bar">
+      {navigationError && <Toast tone="error" message={navigationError} onClose={clearNavigationError} />}
       <label className="top-bar__search">
         <Search size={17} aria-hidden="true" />
         <input aria-label="Search notes" placeholder="search by title, content, tags" maxLength={100}
@@ -49,7 +53,7 @@ export function TopBar(): ReactElement {
             {categoriesError && <p className="error" role="alert">{categoriesError} <button type="button" onClick={refreshCategories}>Retry</button></p>}
             {categories.map((category) => (
               <button key={category._id} type="button" onClick={(): void => {
-                navigate(`/notes/new?category=${encodeURIComponent(category._id)}`);
+                void navigateSafely(`/notes/new?category=${encodeURIComponent(category._id)}`);
               }}>New note in {category.name}</button>
             ))}
           </div>

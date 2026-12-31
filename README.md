@@ -74,6 +74,46 @@ without both database settings or when their database names match. Authenticatio
 tests connect to the separate Atlas test database and clean up only the test users
 and their associated notes and categories they create; they never use the development database.
 
+## Coverage
+
+From `backend`, run `npm run test:coverage` to generate `coverage/lcov.info`.
+From `frontend`, run `npm run test:coverage` to generate `coverage/lcov.info`.
+Both reports are ignored by Git.
+
+## SonarQube
+
+SonarQube requires Docker Desktop or Docker Engine. Install Docker Desktop on Windows,
+start Docker, and verify it with `docker --version`.
+
+Start a local SonarQube server:
+
+```powershell
+docker run -d --name sonarqube --restart unless-stopped -p 9000:9000 sonarqube:community
+```
+
+Open `http://localhost:9000`, generate a project token in SonarQube, and keep the token
+out of source files and shell history where possible. Generate coverage first:
+
+```powershell
+cd backend
+npm run test:coverage
+cd ../frontend
+npm run test:coverage
+cd ..
+```
+
+Run the scanner:
+
+```powershell
+$env:SONAR_TOKEN="<your-sonar-token>"
+docker run --rm -v "${PWD}:/usr/src" -w /usr/src `
+  -e SONAR_HOST_URL="http://host.docker.internal:9000" `
+  -e SONAR_TOKEN sonarsource/sonar-scanner-cli
+Remove-Variable SONAR_TOKEN
+```
+
+The scanner reads `sonar-project.properties` and uploads both LCOV reports.
+
 ## Notes compatibility and backfill
 
 Note content may be empty when a title is provided. Note responses include derived `contentText`, `pinned`, `category`, `tags`,

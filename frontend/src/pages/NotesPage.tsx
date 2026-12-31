@@ -13,6 +13,7 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { deleteNote, listNotesPage, NoteServiceError, setNotePinned } from "../services/noteService";
 import type { NoteSort, NotesQuery } from "../services/noteService";
 import type { Note } from "../types/note";
+import { useSafeNavigate } from "../hooks/useSafeNavigate";
 
 interface NotesPageProps {
   dashboard?: boolean;
@@ -22,6 +23,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
   const { state } = useAuth();
   const { categories, categoriesError, refreshCategories, view, refreshTags, refreshTrash, notesRevision } = useWorkspace();
   const navigate = useNavigate();
+  const { navigateSafely, navigationError, clearNavigationError } = useSafeNavigate();
   const location = useLocation();
   const [notice, setNotice] = useState<string>(() => {
     const state: unknown = location.state;
@@ -91,7 +93,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
   function filter(key: string, value: string): void {
     const next = new URLSearchParams(dashboard ? "" : params);
     if (value) { next.set(key, value); } else { next.delete(key); }
-    navigate({ pathname: "/notes", search: next.toString() });
+    void navigateSafely({ pathname: "/notes", search: next.toString() });
   }
 
   async function performAction(note: Note, action: "delete" | "pin"): Promise<void> {
@@ -125,6 +127,7 @@ export function NotesPage({ dashboard = false }: NotesPageProps): ReactElement {
 
   return (
     <section className="notes-page">
+      {navigationError && <Toast tone="error" message={navigationError} onClose={clearNavigationError} />}
       {notice && <Toast message={notice} onClose={(): void => setNotice("")} />}
       {dashboard && <h1>Welcome, {state.user.name.trim().split(/\s+/)[0]}</h1>}
       {dashboard && <NoteStats compact revision={revision + notesRevision} />}

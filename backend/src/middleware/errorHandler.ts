@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { AppError } from "../utils/AppError.ts";
 import { logger } from "../utils/logger.ts";
 
-export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _next): void => {
+export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, _next): void => {
   if (error instanceof AppError) {
     const responseError: { message: string; code: string; details?: readonly unknown[] } = {
       message: error.message,
@@ -95,7 +95,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _ne
     error instanceof mongoose.mongo.MongoNetworkError ||
     error instanceof mongoose.mongo.MongoServerSelectionError
   ) {
-    logger.error({ err: error }, "Database unavailable");
+    logger.error({ requestId: req.id, code: "DATABASE_UNAVAILABLE" }, "Database unavailable");
     res.status(503).json({
       success: false,
       error: { message: "Database temporarily unavailable", code: "DATABASE_UNAVAILABLE" }
@@ -103,7 +103,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _ne
     return;
   }
 
-  logger.error({ err: error }, "Unhandled request error");
+  logger.error({ requestId: req.id, code: "INTERNAL_SERVER_ERROR" }, "Unhandled request error");
   res.status(500).json({
     success: false,
     error: { message: "Internal server error", code: "INTERNAL_SERVER_ERROR" }

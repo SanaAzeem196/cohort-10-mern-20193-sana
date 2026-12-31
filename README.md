@@ -74,11 +74,16 @@ without both database settings or when their database names match. Authenticatio
 tests connect to the separate Atlas test database and clean up only the test users
 and their associated notes and categories they create; they never use the development database.
 
+HTTP logs include the request ID, method, response status and duration, but omit URLs,
+headers and bodies. Unexpected errors are logged by category and request ID without
+their messages or stacks to avoid recording sensitive data.
+
 ## Coverage
 
 From `backend`, run `npm run test:coverage` to generate `coverage/lcov.info`.
 From `frontend`, run `npm run test:coverage` to generate `coverage/lcov.info`.
-Both reports are ignored by Git.
+Both reports are ignored by Git. The backend C8 summary includes executed files;
+SonarQube can also report zero coverage for source files the tests never loaded.
 
 ## SonarQube
 
@@ -90,6 +95,9 @@ Start a local SonarQube server:
 ```powershell
 docker run -d --name sonarqube --restart unless-stopped -p 9000:9000 sonarqube:community
 ```
+
+For an existing stopped container, run `docker start sonarqube` instead. Wait for
+SonarQube to become available before running the scanner.
 
 Open `http://localhost:9000`, generate a project token in SonarQube, and keep the token
 out of source files and shell history where possible. Generate coverage first:

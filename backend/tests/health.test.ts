@@ -1,5 +1,6 @@
 import { expect } from "chai";
 import express from "express";
+import { execFileSync } from "node:child_process";
 import request from "supertest";
 import { createApp } from "../src/app.ts";
 import { errorHandler } from "../src/middleware/errorHandler.ts";
@@ -78,4 +79,52 @@ describe("API foundation", (): void => {
       error: { message: "Internal server error", code: "INTERNAL_SERVER_ERROR" }
     });
   });
+
+  it("omits request data and unexpected error details from logs", (): void => {
+    const script = `
+        import express from "express";
+        import mongoose from "mongoose";
+        import request from "supertest";
+        import { createApp } from "./src/app.ts";
+        import { errorHandler } from "./src/middleware/errorHandler.ts";
+
+        const app = createApp("http://localhost:5173", {
+          secret: "test-secret", expiresInSeconds: 3600,
+          rememberExpiresInSeconds: 3600, secureCookies: false
+        });
+        await request(app).get("/api/health?q=private-query")
+          .set("Authorization", "Bearer private-token")
+          .set("Cookie", "session=private-cookie")
+          .set("X-Custom-Header", "private-header");
+        await request(app).get("/private-path");
+        await request(app).post("/api/missing").send({ value: "private-body" });
+
+        const failingApp = express();
+        failingApp.get("/", (req, _res, next) => {
+          req.id = 17;
+          next(new Error("private-error"));
+        });
+        failingApp.get("/network", (_req, _res, next) => {
+          next(new mongoose.mongo.MongoNetworkError("private-network-error"));
+        });
+        failingApp.use(errorHandler);
+        await request(failingApp).get("/");
+        await request(failingApp).get("/network");
+    `;
+    const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8"
+    });
+
+    for (const secret of [
+      "private-query", "private-token", "private-cookie", "private-header",
+      "private-path", "private-body", "private-error", "private-network-error"
+    ]) {
+      expect(output).not.to.include(secret);
+    }
+    expect(output).to.include("HTTP request completed");
+    expect(output).to.include('"statusCode":200');
+    expect(output).to.include('"code":"INTERNAL_SERVER_ERROR"');
+    expect(output).to.include('"requestId":17');
+    expect(output).to.include('"code":"DATABASE_UNAVAILABLE"');
+  }).timeout(10000);
 });

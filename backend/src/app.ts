@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthConfig } from "./config/auth.ts";
 import { errorHandler } from "./middleware/errorHandler.ts";
 import { createAuthRouter } from "./routes/authRoutes.ts";
@@ -19,8 +20,19 @@ export function createApp(clientOrigin: string, authConfig: AuthConfig): express
 
   app.use(pinoHttp({
     logger,
-    customSuccessMessage: (req, res): string => `${req.method} ${req.url} completed`,
-    customErrorMessage: (req, res): string => `${req.method} ${req.url} failed`
+    wrapSerializers: false,
+    serializers: {
+      req: (req: IncomingMessage): { id: IncomingMessage["id"]; method: string | undefined } => ({
+        id: req.id,
+        method: req.method
+      }),
+      res: (res: ServerResponse): { statusCode: number } => ({ statusCode: res.statusCode }),
+      err: (): { type: string } => ({ type: "RequestError" })
+    },
+    customLogLevel: (_req, res, error): "info" | "warn" | "error" =>
+      error || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info",
+    customSuccessMessage: (): string => "HTTP request completed",
+    customErrorMessage: (): string => "HTTP request failed"
   }));
   app.use(helmet());
   app.use(cors({ origin: clientOrigin, credentials: true }));

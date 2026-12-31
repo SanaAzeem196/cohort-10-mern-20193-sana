@@ -85,6 +85,17 @@ From `frontend`, run `npm run test:coverage` to generate `coverage/lcov.info`.
 Both reports are ignored by Git. The backend C8 summary includes executed files;
 SonarQube can also report zero coverage for source files the tests never loaded.
 
+## Dependency audit
+
+Production dependency audits show 0 findings in both packages. Remaining `npm audit`
+findings are development-only test tooling: C8, Mocha, Glob, Minimatch and Test-Exclude
+in the backend; Jest, jsdom, Parse5, Glob, Minimatch and Test-Exclude in the frontend.
+No fixes were applied because the available fixes can break test tooling. Previewing
+the fixes with `npm audit fix --dry-run --ignore-scripts` proposed major-version changes:
+Mocha 11 for the backend and older Jest/jsdom-related packages for the frontend.
+The dependency upgrades are to be revisited later. `npm audit fix --force` was not run,
+and no dependency or lockfile changes were made.
+
 ## SonarQube
 
 SonarQube requires Docker Desktop or Docker Engine. Install Docker Desktop on Windows,
